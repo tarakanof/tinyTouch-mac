@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v27)],
     dependencies: [
         // Self-updates from the appcast attached to each GitHub release.
-        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0"),
     ],
     targets: [
         .executableTarget(
