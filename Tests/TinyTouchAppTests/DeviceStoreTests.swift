@@ -51,7 +51,10 @@ private struct FakeCLI {
           *" setup "*)
             if [ -f "$dir/pairing" ]; then
               echo '@tinytouch {"event": "admin_authorization"}'
+              echo "Touch the device with a registered finger to unlock configuration."
+              while [ -f "$dir/pairing" ]; do sleep 0.02; done
               echo "If macOS prompts for the smart card PIN, enter 111111."
+              while [ -f "$dir/pairing-finish" ]; do sleep 0.02; done
             fi
             pause slow-setup 1
             if [ -f "$dir/setup-fails" ]; then echo "Error: The password did not match." >&2; exit 1; fi
@@ -387,9 +390,15 @@ private func isolatedDefaults() -> UserDefaults {
     let store = DeviceStore(cli: fake.cli)
     await store.refreshAll()
     fake.set("pairing")
-    fake.set("slow-setup")
+    fake.set("pairing-finish")
     let setup = Task { await store.runSetup(mode: .piv, password: nil) }
     defer { store.resetSetup() }
-    try await wait { store.setupPhase == .running("Pairing the smart card. Approve any macOS prompts.") }
+    let pairing = SetupPhase.running("Pairing the smart card. Approve any macOS prompts.")
+    try await wait { store.touchPrompt?.kind == .touch }
+    #expect(store.setupPhase == pairing)
+    fake.clear("pairing")
+    try await wait { store.touchPrompt == nil }
+    #expect(store.setupPhase == pairing)
+    fake.clear("pairing-finish")
     #expect(await setup.value)
 }
