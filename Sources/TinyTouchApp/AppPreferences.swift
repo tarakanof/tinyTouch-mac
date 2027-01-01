@@ -202,7 +202,7 @@ final class AppPreferences {
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         let wasDenied = notificationsDenied
         notificationsDenied = status == .denied
-        if status == .denied {
+        if status == .denied, notificationsEnabled {
             notificationsEnabled = false
         } else if wasDenied, status == .authorized || status == .provisional {
             notificationsEnabled = true
