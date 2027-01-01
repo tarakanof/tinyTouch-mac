@@ -30,6 +30,7 @@ private struct FakeCLI {
           "config list --json") echo '{}' ;;
           *" status")
             if [ -f "$dir/no-answer" ]; then echo "Error: tinyTouch did not acknowledge STATUS." >&2; exit 1; fi
+            if [ -f "$dir/updated" ]; then echo '{"mode": "hid", "firmware": "10.0.0"}'; exit 0; fi
             echo '{"mode": "hid", "fingerprints": "4", "hosts": "1", "firmware": "9.9.9"}' ;;
           *" mode hid")
             echo "Touch the device with a registered finger to unlock configuration."
@@ -129,9 +130,27 @@ private func wait(until condition: () -> Bool) async throws {
     let fake = try FakeCLI()
     defer { fake.remove() }
     let store = DeviceStore(cli: fake.cli, defaults: isolatedDefaults())
-    await store.rescanPorts()
+    fake.set("slow-ports")
+    let reconnect = Task { await store.rescanPorts() }
+    try await wait { fake.invocations.contains("ports --json") }
+    await store.refreshAll()
+    await reconnect.value
     #expect(store.port == fake.port)
     #expect(fake.invocations.filter { $0 == "ports --json" }.count == 1)
+}
+
+@MainActor
+@Test func navigationDoesNotOwnSharedFocusChecks() async throws {
+    let fake = try FakeCLI()
+    defer { fake.remove() }
+    let store = DeviceStore(cli: fake.cli, defaults: isolatedDefaults())
+    await store.refreshAll()
+    fake.set("updated")
+    let statusRead = store.refreshOnFocus(.overview)
+    statusRead?.cancel()
+    #expect(statusRead == nil)
+    #expect(store.refreshOnFocus(.maintenance) == nil)
+    try await wait { store.status?.firmware == "10.0.0" }
 }
 
 @MainActor
@@ -143,7 +162,7 @@ private func wait(until condition: () -> Bool) async throws {
     fake.set("slow-fingers")
     let first = Task { await store.refreshFingers() }
     try await wait { fake.invocations.last == "fingers" }
-    let read = Task { await store.refreshLogs() }
+    let read = try #require(store.refreshOnFocus(.activity))
     try await wait { store.busyCount == 2 }
     read.cancel()
     await first.value

@@ -69,12 +69,8 @@ struct MainView: View {
         .onChange(of: activeState) {
             // Picks up changes made outside the app, such as new touches in Activity.
             if activeState == .key, preferences.hasCompletedSetup, !store.isBusy {
-                let tab = store.settingsTab
                 focusRefresh?.cancel()
-                focusRefresh = Task {
-                    guard !Task.isCancelled else { return }
-                    await refresh(tab)
-                }
+                focusRefresh = store.refreshOnFocus(store.settingsTab)
             }
         }
         .onChange(of: store.isConfigured) {
@@ -114,22 +110,6 @@ struct MainView: View {
         case .app: AppSettingsView()
         case .menu: MenuSettingsView()
         case .about: AboutView()
-        }
-    }
-
-    private func refresh(_ tab: SettingsTab) async {
-        guard store.port != nil else {
-            // Nothing is connected as far as the app knows, so look again.
-            await store.refreshAll()
-            return
-        }
-        switch tab {
-        case .overview, .signIn, .lighting: await store.refreshStatus(quiet: true)
-        case .fingers: await store.refreshFingers()
-        case .computers: await store.refreshHosts()
-        case .activity: await store.refreshLogs()
-        case .maintenance: await store.refreshHelper()
-        case .app, .menu, .about: break
         }
     }
 }
