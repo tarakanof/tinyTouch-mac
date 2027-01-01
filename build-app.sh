@@ -14,21 +14,27 @@ version="${version%%-*}"
 # Sparkle offers an update when the appcast's build number is higher than this.
 build="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
 
+# A team identity keeps the menu bar permission and Keychain access valid wherever
+# the app is installed; macOS tracks ad-hoc signed apps by path.
+identity="${SIGN_IDENTITY:-$(security find-identity -p codesigning -v 2>/dev/null |
+  awk -F'"' '/Developer ID Application|Apple Development/ {print $2; exit}')}"
+
 # The CLI is built from the tinytouch submodule; set TINYTOUCH_CLI_BUNDLE to reuse a build.
 cli="${TINYTOUCH_CLI_BUNDLE:-build/cli/bin/tinytouch}"
-revision="$(git -C tinytouch rev-parse HEAD)"
+cache_key="$(git -C tinytouch rev-parse HEAD):$identity"
 if [ -n "${TINYTOUCH_CLI_BUNDLE:-}" ]; then
   test -x "$cli/tinytouch" || { echo "Missing CLI in $cli" >&2; exit 1; }
-elif [ ! -x "$cli/tinytouch" ] || [ "$(cat build/cli/revision 2>/dev/null || true)" != "$revision" ]; then
+elif [ ! -x "$cli/tinytouch" ] || [ "$(cat build/cli/revision 2>/dev/null || true)" != "$cache_key" ]; then
   if [ ! -f tinytouch/release/build-standalone-macos.sh ]; then
     echo "The tinytouch submodule is missing. Run: git submodule update --init" >&2
     exit 1
   fi
   # Keep the CLI's build output in this repository, not inside the submodule.
-  TINYTOUCH_BUILD_DIR="$PWD/build/cli" TINYTOUCH_VENV_DIR="$PWD/build/cli-venv" \
+  TINYTOUCH_SIGNING_IDENTITY="$identity" \
+    TINYTOUCH_BUILD_DIR="$PWD/build/cli" TINYTOUCH_VENV_DIR="$PWD/build/cli-venv" \
     TINYTOUCH_OUTPUT="$PWD/build/cli/tinytouch.tar.gz" \
     zsh tinytouch/release/build-standalone-macos.sh
-  echo "$revision" > build/cli/revision
+  echo "$cache_key" > build/cli/revision
 fi
 
 swift build -c release
@@ -48,10 +54,6 @@ xcrun actool Resources/AppIcon.icon --compile "$app/Contents/Resources" \
   --output-partial-info-plist "$(mktemp)" >/dev/null
 sed -e "s/__VERSION__/$version/" -e "s/__BUILD__/$build/" Resources/Info.plist > "$app/Contents/Info.plist"
 
-# A team identity keeps the menu bar permission and Keychain access valid wherever
-# the app is installed; macOS tracks ad-hoc signed apps by path.
-identity="${SIGN_IDENTITY:-$(security find-identity -p codesigning -v 2>/dev/null |
-  awk -F'"' '/Developer ID Application|Apple Development/ {print $2; exit}')}"
 timestamp=--timestamp=none
 if [ "${RELEASE:-0}" = 1 ]; then
   # Notarization needs a Developer ID signature, a secure timestamp and the

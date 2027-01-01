@@ -49,6 +49,10 @@ private struct FakeCLI {
             echo "Space for 9 additional fingers." ;;
           *" keyboard-layout") echo "HID keyboard layout: auto." ;;
           *" setup "*)
+            if [ -f "$dir/pairing" ]; then
+              echo '@tinytouch {"event": "admin_authorization"}'
+              echo "If macOS prompts for the smart card PIN, enter 111111."
+            fi
             pause slow-setup 1
             if [ -f "$dir/setup-fails" ]; then echo "Error: The password did not match." >&2; exit 1; fi
             echo '@tinytouch {"event": "ready", "mode": "hid"}' ;;
@@ -374,4 +378,18 @@ private func isolatedDefaults() -> UserDefaults {
     fake.clear("repair-fails")
     await store.repairHelper()
     #expect(defaults.string(forKey: DeviceStore.helperBuildKey) == DeviceStore.appBuild)
+}
+
+@MainActor
+@Test func pairingStatusCoversTheTouchAfterAuthorization() async throws {
+    let fake = try FakeCLI()
+    defer { fake.remove() }
+    let store = DeviceStore(cli: fake.cli)
+    await store.refreshAll()
+    fake.set("pairing")
+    fake.set("slow-setup")
+    let setup = Task { await store.runSetup(mode: .piv, password: nil) }
+    defer { store.resetSetup() }
+    try await wait { store.setupPhase == .running("Pairing the smart card. Approve any macOS prompts.") }
+    #expect(await setup.value)
 }

@@ -703,7 +703,7 @@ final class DeviceStore {
         case "reconnect_needed": setupPhase = .reconnect
         case "reconnected": setupPhase = .running("Finishing setup…")
         case "piv_creating": setupPhase = .running("Creating the smart card identity. This can take up to 30 seconds.")
-        case "admin_authorization": setupPhase = .running("Waiting for macOS authorization…")
+        case "admin_authorization": setupPhase = .running("Pairing the smart card. Approve any macOS prompts.")
         case "installing_helper": setupPhase = .running("Installing the background helper…")
         default: break
         }
