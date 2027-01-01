@@ -7,6 +7,8 @@ struct MainView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.controlActiveState) private var activeState
 
+    @State private var focusRefresh: Task<Void, Never>?
+
     var body: some View {
         @Bindable var store = store
         Group {
@@ -59,11 +61,20 @@ struct MainView: View {
             AppDelegate.shared?.openWindow = openWindow
             preferences.mainWindowOpen = true
         }
-        .onDisappear { preferences.mainWindowOpen = false }
+        .onDisappear {
+            focusRefresh?.cancel()
+            preferences.mainWindowOpen = false
+        }
+        .onChange(of: store.settingsTab) { focusRefresh?.cancel() }
         .onChange(of: activeState) {
             // Picks up changes made outside the app, such as new touches in Activity.
             if activeState == .key, preferences.hasCompletedSetup, !store.isBusy {
-                Task { await refresh(store.settingsTab) }
+                let tab = store.settingsTab
+                focusRefresh?.cancel()
+                focusRefresh = Task {
+                    guard !Task.isCancelled else { return }
+                    await refresh(tab)
+                }
             }
         }
         .onChange(of: store.isConfigured) {

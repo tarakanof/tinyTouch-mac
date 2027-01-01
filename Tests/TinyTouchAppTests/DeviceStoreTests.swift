@@ -23,6 +23,7 @@ private struct FakeCLI {
         dir=$(dirname "$0")
         trap 'exit 130' INT
         pause() { if [ -f "$dir/$1" ]; then sleep "$2" >/dev/null 2>&1 & wait; fi; }
+        echo "$*" >> "$dir/invocations"
         case "$*" in
           "--version") echo "tinyTouch CLI 9.9.9" ;;
           "ports --json") pause slow-ports 0.6; echo "[\"$port\"]" ;;
@@ -74,6 +75,11 @@ private struct FakeCLI {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    var invocations: [String] {
+        let log = (try? String(contentsOf: directory.appendingPathComponent("invocations"), encoding: .utf8)) ?? ""
+        return log.split(separator: "\n").map { $0.replacingOccurrences(of: "--port \(port) ", with: "") }
+    }
+
     /// The `config` commands received so far, without the port.
     var configCommands: [String] {
         let log = (try? String(contentsOf: directory.appendingPathComponent("commands"), encoding: .utf8)) ?? ""
@@ -101,6 +107,48 @@ private func wait(until condition: () -> Bool) async throws {
     #expect(store.status?.mode == .hid)
     #expect(store.fingers.enrolledCount == 1)
     #expect(store.keyboardLayout == "auto")
+    #expect(!store.isBusy)
+}
+
+@MainActor
+@Test func overlappingRefreshesShareDiscoveryAndDeviceReads() async throws {
+    let fake = try FakeCLI()
+    defer { fake.remove() }
+    let store = DeviceStore(cli: fake.cli, defaults: isolatedDefaults())
+    fake.set("slow-ports")
+    let first = Task { await store.refreshAll() }
+    try await wait { fake.invocations.contains("ports --json") }
+    await store.refreshAll()
+    await first.value
+    #expect(fake.invocations == ["--version", "config list --json", "ports --json", "status", "fingers", "keyboard-layout"])
+    #expect(store.port == fake.port)
+}
+
+@MainActor
+@Test func reconnectUsesThePortsAlreadyScanned() async throws {
+    let fake = try FakeCLI()
+    defer { fake.remove() }
+    let store = DeviceStore(cli: fake.cli, defaults: isolatedDefaults())
+    await store.rescanPorts()
+    #expect(store.port == fake.port)
+    #expect(fake.invocations.filter { $0 == "ports --json" }.count == 1)
+}
+
+@MainActor
+@Test func leavingATabSkipsItsQueuedRead() async throws {
+    let fake = try FakeCLI()
+    defer { fake.remove() }
+    let store = DeviceStore(cli: fake.cli, defaults: isolatedDefaults())
+    await store.refreshAll()
+    fake.set("slow-fingers")
+    let first = Task { await store.refreshFingers() }
+    try await wait { fake.invocations.last == "fingers" }
+    let read = Task { await store.refreshLogs() }
+    try await wait { store.busyCount == 2 }
+    read.cancel()
+    await first.value
+    await read.value
+    #expect(!fake.invocations.contains("logs"))
     #expect(!store.isBusy)
 }
 
