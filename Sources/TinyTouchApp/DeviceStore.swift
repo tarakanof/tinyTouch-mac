@@ -284,12 +284,18 @@ final class DeviceStore {
             if isBusy { portChangePending = true } else { await refreshAll() }
             return
         }
-        guard let cli, let result = try? await cli.runDetached(["ports", "--json"]),
-              port == connected else { return }
-        availablePorts = Self.decodePorts(result.stdout)
-        if !availablePorts.contains(connected) {
+        guard let cli, let result = try? await cli.runDetached(["ports", "--json"]) else { return }
+        while let fullRefresh { await fullRefresh.value }
+        // Another scan may have disconnected the old port or found its replacement.
+        if let port, port != connected { return }
+        let ports = Self.decodePorts(result.stdout)
+        availablePorts = ports
+        if port == connected, !ports.contains(connected) {
             connection = .disconnected
             status = nil
+        }
+        if port == nil, !ports.isEmpty {
+            if isBusy { portChangePending = true } else { await refreshAll(scanned: ports) }
         }
     }
 
@@ -309,7 +315,7 @@ final class DeviceStore {
     // MARK: - Reading state
 
     /// Only return a cancellation handle for reads owned by the visible tab.
-    /// Status, discovery and helper health are shared across the whole app.
+    /// Status, fingerprints, discovery and helper health are shared across the whole app.
     func refreshOnFocus(_ tab: SettingsTab) -> Task<Void, Never>? {
         guard port != nil else {
             Task { await refreshAll() }
@@ -318,7 +324,7 @@ final class DeviceStore {
         switch tab {
         case .overview, .signIn, .lighting: Task { await refreshStatus(quiet: true) }
         case .maintenance: Task { await refreshHelper() }
-        case .fingers: return Task { await refreshFingers() }
+        case .fingers: Task { await refreshFingers() }
         case .computers: return Task { await refreshHosts() }
         case .activity: return Task { await refreshLogs() }
         case .app, .menu, .about: break
@@ -326,7 +332,7 @@ final class DeviceStore {
         return nil
     }
 
-    func refreshAll() async {
+    func refreshAll(scanned: [String]? = nil) async {
         if let fullRefresh {
             await fullRefresh.value
             return
@@ -334,13 +340,13 @@ final class DeviceStore {
         // Discovery belongs to the store even if a view stops waiting for it.
         let refresh = Task {
             defer { fullRefresh = nil }
-            await loadDevice()
+            await loadDevice(scanned: scanned)
         }
         fullRefresh = refresh
         await refresh.value
     }
 
-    private func loadDevice() async {
+    private func loadDevice(scanned: [String]?) async {
         #if DEBUG
         if isDemo { return }
         #endif
@@ -355,20 +361,24 @@ final class DeviceStore {
         await migrateHelperIfNeeded()
         // Each device command pauses the HID helper, so read only what the
         // menu and General need; other tabs load their own data.
-        guard await resolvePort() else { return }
+        guard await resolvePort(scanned: scanned) else { return }
         await refreshFingers()
         await refreshLayout()
     }
 
-    private func resolvePort() async -> Bool {
+    private func resolvePort(scanned: [String]?) async -> Bool {
         guard let cli else { return false }
         if port == nil { connection = .searching }
         let ports: [String]
-        do {
-            ports = Self.decodePorts(try await cli.runDetached(["ports", "--json"]).stdout)
-        } catch {
-            connection = .failed(error.localizedDescription)
-            return false
+        if let scanned {
+            ports = scanned
+        } else {
+            do {
+                ports = Self.decodePorts(try await cli.runDetached(["ports", "--json"]).stdout)
+            } catch {
+                connection = .failed(error.localizedDescription)
+                return false
+            }
         }
         availablePorts = ports
         guard !ports.isEmpty else {

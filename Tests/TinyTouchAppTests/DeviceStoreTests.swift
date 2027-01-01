@@ -26,7 +26,10 @@ private struct FakeCLI {
         echo "$*" >> "$dir/invocations"
         case "$*" in
           "--version") echo "tinyTouch CLI 9.9.9" ;;
-          "ports --json") pause slow-ports 0.6; echo "[\"$port\"]" ;;
+          "ports --json")
+            pause slow-ports 0.6
+            if [ -f "$dir/moved" ]; then port="$port-new"; fi
+            echo "[\"$port\"]" ;;
           "config list --json") echo '{}' ;;
           *" status")
             if [ -f "$dir/no-answer" ]; then echo "Error: tinyTouch did not acknowledge STATUS." >&2; exit 1; fi
@@ -46,6 +49,7 @@ private struct FakeCLI {
             if [ -f "$dir/no-match" ]; then echo "Error: No enrolled fingerprint matched." >&2; exit 1; fi
             echo "Updated the settings." ;;
           *" fingers")
+            if [ -f "$dir/empty" ]; then echo "Space for 10 additional fingers."; exit 0; fi
             echo "Finger 1: Enrolled: 4 fingerprint views."
             pause slow-fingers 0.3
             echo "Space for 9 additional fingers." ;;
@@ -140,17 +144,37 @@ private func wait(until condition: () -> Bool) async throws {
 }
 
 @MainActor
+@Test func overlappingPortChangesDiscoverTheReplacementPort() async throws {
+    let fake = try FakeCLI()
+    defer { fake.remove() }
+    let store = DeviceStore(cli: fake.cli, defaults: isolatedDefaults())
+    await store.refreshAll()
+    fake.set("slow-ports")
+    let unplug = Task { await store.rescanPorts() }
+    try await wait { fake.invocations.last == "ports --json" }
+    fake.set("moved")
+    await store.rescanPorts()
+    await unplug.value
+    #expect(store.port == fake.port + "-new")
+    #expect(fake.invocations.filter { $0 == "ports --json" }.count == 3)
+}
+
+@MainActor
 @Test func navigationDoesNotOwnSharedFocusChecks() async throws {
     let fake = try FakeCLI()
     defer { fake.remove() }
     let store = DeviceStore(cli: fake.cli, defaults: isolatedDefaults())
     await store.refreshAll()
+    fake.set("empty")
+    let inventory = store.refreshOnFocus(.fingers)
+    inventory?.cancel()
+    #expect(inventory == nil)
     fake.set("updated")
     let statusRead = store.refreshOnFocus(.overview)
     statusRead?.cancel()
     #expect(statusRead == nil)
     #expect(store.refreshOnFocus(.maintenance) == nil)
-    try await wait { store.status?.firmware == "10.0.0" }
+    try await wait { store.status?.firmware == "10.0.0" && store.fingers.enrolledCount == 0 }
 }
 
 @MainActor
