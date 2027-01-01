@@ -721,8 +721,7 @@ final class DeviceStore {
         let run = Task {
             try await cli.run(
                 arguments,
-                input: password.map { $0 + "\n" },
-                environment: ["SUDO_ASKPASS": CLI.askpass.path]
+                input: password.map { $0 + "\n" }
             ) { line in self.handleSetup(line) }
         }
         setupRun = run
@@ -773,7 +772,7 @@ final class DeviceStore {
         case "reconnect_needed": setupPhase = .reconnect
         case "reconnected": setupPhase = .running("Finishing setup…")
         case "piv_creating": setupPhase = .running("Creating the smart card identity. This can take up to 30 seconds.")
-        case "admin_authorization": setupPhase = .running("Waiting for your administrator password…")
+        case "admin_authorization": setupPhase = .running("Pairing the smart card. Approve any macOS prompts.")
         case "installing_helper": setupPhase = .running("Installing the background helper…")
         default: break
         }

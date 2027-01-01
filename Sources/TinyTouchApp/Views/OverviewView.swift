@@ -89,7 +89,7 @@ struct OverviewView: View {
     private var headline: String {
         switch store.connection {
         case .noCLI:
-            return "The command-line tool inside the app is missing. Reinstall tinyTouch."
+            return "The command-line tool inside the app is missing or cannot be verified. Reinstall tinyTouch."
         case .searching:
             return "Looking for tinyTouch…"
         case .disconnected:
