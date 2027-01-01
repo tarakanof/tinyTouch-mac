@@ -146,7 +146,6 @@ extension Finger {
     }
 }
 
-/// One of the ten slots on the sensor.
 private struct FingerTile: View {
     let finger: Finger
     let name: String
@@ -195,7 +194,6 @@ private struct FingerTile: View {
     }
 }
 
-/// The selected slot: its name, its state, and what can be done with it.
 private struct FingerDetail<Actions: View>: View {
     let finger: Finger
     let name: String
@@ -328,14 +326,12 @@ struct EnrollmentSheet: View {
     }
 }
 
-/// A fingerprint that fills as scans land, inside a ring with one arc per view:
-/// left edge, right edge, top and center (drawn at the bottom).
 private struct ScanProgress: View {
     let progress: EnrollmentProgress
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulsing = false
 
-    /// Where each view's arc is centered, in degrees clockwise from three o'clock.
+    /// Degrees clockwise from three o'clock, in `viewNames` order.
     private static let centers: [Double] = [180, 0, 270, 90]
     private static let stroke = StrokeStyle(lineWidth: 7, lineCap: .round)
 

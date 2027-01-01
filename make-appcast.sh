@@ -1,8 +1,4 @@
 #!/bin/sh
-# Writes dist/appcast.xml, the Sparkle feed for one release, and signs it.
-#   ./make-appcast.sh <disk image> <app> <release notes .md>
-# DOWNLOAD_URL overrides the disk image's URL (default: the GitHub release asset).
-# The private EdDSA key is read from the login Keychain (account tinytouch-mac).
 set -eu
 
 cd "$(dirname "$0")"
@@ -47,7 +43,6 @@ EOF
 EOF
 } > "$feed"
 xmllint --noout "$feed"
-# Embeds the feed's own signature; the app requires it (SURequireSignedFeed).
 "$tools/sign_update" --account "$account" --disable-signing-warning "$feed" >/dev/null
 "$tools/sign_update" --account "$account" --verify "$feed" >/dev/null
 echo "Wrote $feed for $version ($build)"

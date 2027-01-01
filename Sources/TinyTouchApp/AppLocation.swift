@@ -1,8 +1,5 @@
 import AppKit
 
-/// Moves the app to Applications when it runs from a disk image or from a copy
-/// macOS translocated. Setup records the CLI's path in the helper's launch agent,
-/// so a path that goes away on eject or restart would break password entry.
 @MainActor
 enum AppLocation {
     static let destination = URL(fileURLWithPath: "/Applications/tinyTouch.app")
@@ -14,8 +11,6 @@ enum AppLocation {
         return values?.volumeIsReadOnly == true
     }
 
-    /// Asks to move the app, then opens the moved copy and quits this one.
-    /// Returns only when no move is needed.
     static func moveIfNeeded() {
         guard needsMove else { return }
         NSApp.activate()
@@ -55,7 +50,6 @@ enum AppLocation {
 
     private static func move() throws {
         let fm = FileManager.default
-        // An older copy may be running; it would keep the replaced files busy.
         for app in NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
         where app != .current {
             app.terminate()

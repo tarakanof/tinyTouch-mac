@@ -11,8 +11,9 @@ swift test    # parser, process runner and store tests
 ## Looking at the interface without a device
 
 `./demo.sh [scene] [--tab NAME]` opens a debug build filled with sample data. It
-never runs the CLI, so it is safe next to an installed tinyTouch, and it keeps its
-preferences under its own bundle identifier.
+never runs the CLI, so it is safe next to an installed tinyTouch. It runs from an app
+bundle, which notifications need, and keeps its preferences under its own bundle
+identifier.
 
 ```sh
 ./demo.sh                         # connected device, Overview

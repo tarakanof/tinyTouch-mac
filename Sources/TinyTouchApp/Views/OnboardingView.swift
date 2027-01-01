@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// First-run setup, and later "Run Setup" from Maintenance. It drives `tinytouch setup`
-/// in app mode and enrolls the first finger, so no step needs Terminal.
 struct OnboardingView: View {
     @Environment(DeviceStore.self) private var store
     @Environment(AppPreferences.self) private var preferences
@@ -10,19 +8,15 @@ struct OnboardingView: View {
     let isFirstRun: Bool
 
     @State private var step: Step = .welcome
-    /// Which way the next page slides in.
     @State private var forward = true
     @State private var mode: DeviceMode = .hid
     @State private var password = ""
-    /// The check of the password against the macOS account, while it runs.
     @State private var passwordCheck: Task<Void, Never>?
     @State private var confirmingMismatch = false
 
     enum Step: Int, CaseIterable {
         case welcome, connect, mode, credentials, working, enroll, done
 
-        /// Position among the progress dots; entering credentials and the setup
-        /// that follows are one stage.
         var stage: Int {
             switch self {
             case .welcome: 0
@@ -65,7 +59,6 @@ struct OnboardingView: View {
             if store.setupPhase == .done {
                 go(to: store.fingers.enrolledCount == 0 ? .enroll : .done)
             } else if store.setupPhase == .idle {
-                // Cancelled from the touch prompt.
                 go(to: .credentials, forward: false)
             }
         }
@@ -93,8 +86,6 @@ struct OnboardingView: View {
 
     // MARK: - Pages
 
-    /// The icon above each page. It stays in place and changes symbol and color,
-    /// while the text below slides.
     @ViewBuilder
     private var hero: some View {
         if step == .welcome {
@@ -195,7 +186,6 @@ struct OnboardingView: View {
                 PasswordField(title: "Password for \(NSFullUserName())", text: $password, onSubmit: next)
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.large)
-                    // The password being checked is the one setup saves.
                     .disabled(checkingPassword)
             }
         } else {
@@ -353,11 +343,9 @@ struct OnboardingView: View {
         case .credentials:
             guard canContinue, !checkingPassword else { return }
             guard mode == .hid else { return runSetup() }
-            // A typo here would be typed at the lock screen, so check it against the account first.
             let password = password
             passwordCheck = Task {
                 let matches = await AccountPassword.matches(password)
-                // Back or Cancel left this page while the account was being checked.
                 guard !Task.isCancelled else { return }
                 passwordCheck = nil
                 if matches == false { confirmingMismatch = true } else { runSetup() }
@@ -412,7 +400,6 @@ private struct EnrollmentID: Identifiable {
     var id: Int { finger }
 }
 
-/// Where setup stands: a dot per stage, the current one drawn wide.
 private struct StepDots: View {
     let count: Int
     let current: Int
@@ -431,7 +418,6 @@ private struct StepDots: View {
     }
 }
 
-/// A soft wash of color behind setup, strongest at the top.
 private struct Backdrop: View {
     var body: some View {
         let base = Color(nsColor: .windowBackgroundColor)

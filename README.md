@@ -182,6 +182,7 @@ See [Building](docs/building.md).
 - [Building](docs/building.md): requirements, signing, releases, the CLI submodule
   and the bundle layout.
 - [Using the app](docs/using.md): setup, saving changes, names, the background helper.
+- [Architecture](docs/architecture.md): how the app drives the CLI, and why.
 - [Development](docs/development.md): tests, demo mode and screenshots.
 
 ## About

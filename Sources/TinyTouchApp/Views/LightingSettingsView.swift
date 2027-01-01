@@ -8,7 +8,6 @@ struct LightingSettingsView: View {
     ])
     @State private var moment = Moment.idle
 
-    /// Which of the ring's three states the on-screen preview shows.
     private enum Moment: String, CaseIterable, Identifiable {
         case idle, match, noMatch
 
@@ -75,7 +74,6 @@ struct LightingSettingsView: View {
 
     // MARK: - Preview
 
-    /// The ring as the unsaved choices would light it.
     private var light: SensorLight {
         let mode = LEDMode(rawValue: draft.values["led"] ?? "") ?? .on
         func color(_ key: String) -> Color? { LEDColor(rawValue: draft.values[key] ?? "")?.light }
@@ -147,7 +145,6 @@ struct LightingSettingsView: View {
         }
     }
 
-    /// Edits to a color or effect belong to the idle ring, so show it.
     private func idle(_ key: String) -> Binding<String> {
         let binding = draft.string(key)
         return Binding(get: { binding.wrappedValue }, set: {
@@ -256,7 +253,6 @@ struct LightingSettingsView: View {
 
     private func isCurrent(_ preset: LEDPreset) -> Bool {
         preset.settings.allSatisfy { key, value in
-            // Repeats don't matter while the ring is steady.
             draft.values[key] == value || (key == "led_idle_cycles" && preset.settings["led_idle_effect"] == LEDEffect.steady.rawValue)
         }
     }
@@ -305,7 +301,6 @@ struct ColorSwatchPicker: View {
     }
 }
 
-/// A theme shown as the three rings it sets: idle, match and no match.
 private struct ThemeCard: View {
     let preset: LEDPreset
     let isSelected: Bool

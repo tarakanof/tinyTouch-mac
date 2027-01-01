@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// System Settings–style icon: a white symbol on a colored rounded square.
-/// Color belongs to the sidebar and page headers; form rows stay monochrome.
 struct SettingIcon: View {
     let symbol: String
     let color: Color
@@ -36,7 +34,6 @@ struct SettingLabel: View {
     }
 }
 
-/// Keeps explanations out of the way until the person asks for them.
 struct InfoButton: View {
     let text: String
     var symbol = "info.circle"
@@ -120,7 +117,6 @@ struct ToggleRow: View {
     }
 }
 
-/// A symbol in a tinted circle, for list rows that report an outcome.
 struct OutcomeGlyph: View {
     let symbol: String
     let tint: Color
@@ -138,19 +134,15 @@ struct OutcomeGlyph: View {
 
 // MARK: - Sensor
 
-/// What the sensor ring is showing: a color, the effect that moves it, and the
-/// color a breathing ring fades to.
 struct SensorLight: Equatable {
     var color: Color?
     var endColor: Color?
     var effect = LEDEffect.steady
 
-    /// A dark ring.
     static let off = SensorLight(color: nil)
 
     var animates: Bool { color != nil && effect != .steady }
 
-    /// The ring's color and brightness at `time`, in seconds.
     func frame(at time: TimeInterval) -> (color: Color, brightness: Double)? {
         guard let color else { return nil }
         switch effect {
@@ -172,7 +164,6 @@ struct SensorLight: Equatable {
     }
 }
 
-/// tinyTouch drawn on screen, with its sensor ring lit the way `light` describes.
 struct SensorView: View {
     var light: SensorLight
     var size: CGFloat = 104
@@ -217,7 +208,6 @@ struct SensorView: View {
 }
 
 extension DeviceStore {
-    /// The ring as the connected device shows it while idle.
     var idleLight: SensorLight {
         guard status != nil, config["led"] == LEDMode.on.rawValue else { return .off }
         return SensorLight(
@@ -231,7 +221,6 @@ extension DeviceStore {
 // MARK: - Motion
 
 extension View {
-    /// Animates changes of `value`, or applies them at once when Reduce Motion is on.
     func motion<Value: Equatable>(_ animation: Animation, value: Value) -> some View {
         modifier(Motion(animation: animation, value: value))
     }

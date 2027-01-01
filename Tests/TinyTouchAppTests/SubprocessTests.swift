@@ -12,7 +12,7 @@ private let shell = URL(fileURLWithPath: "/bin/sh")
 @Test func splitsLinesAcrossChunks() {
     var splitter = LineSplitter()
     let bytes = Array("  first\n\nsecönd\nlast".utf8)
-    // Cut inside the two-byte "ö" to prove lines are decoded whole.
+    // Cut inside the two-byte "ö".
     let cut = bytes.firstIndex(of: 0xC3)! + 1
     #expect(splitter.append(Data(bytes[..<cut])) == ["first"])
     #expect(splitter.append(Data(bytes[cut...])) == ["secönd"])
@@ -29,7 +29,6 @@ private let shell = URL(fileURLWithPath: "/bin/sh")
     #expect(output.status == 3)
     #expect(output.stdout == "one\ntwo\n")
     #expect(output.stderr == "oops\n")
-    // Every line was delivered before the run returned, in order within a stream.
     let seen = await lines.seen
     #expect(seen.filter { $0 != "oops" } == ["one", "two"])
     #expect(seen.contains("oops"))
@@ -58,7 +57,7 @@ private let shell = URL(fileURLWithPath: "/bin/sh")
 
 @Test func cancellingInterruptsAndKeepsTheOutput() async throws {
     let lines = Lines()
-    // A second SIGINT would end the script with 99 instead of letting it clean up.
+    // A second SIGINT would end the script with 99.
     let script = "trap 'trap \"exit 99\" INT; echo cleaned; exit 130' INT; echo ready; while :; do :; done"
     let run = Task {
         try await Subprocess.run(shell, ["-c", script]) { line in lines.seen.append(line) }

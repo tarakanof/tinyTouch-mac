@@ -84,7 +84,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await preferences.refreshNotificationStatus() }
     }
 
-    /// Opening the app again from Finder or Spotlight shows the main window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         showMainWindow()
         return false

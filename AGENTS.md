@@ -10,6 +10,8 @@ details.
   `CLI.run`, which queues them; secrets reach the CLI on stdin.
 - The helper's Keychain access depends on the CLI's signature: identifier
   `com.tinytouch.cli`, the pinned requirement in `build-app.sh`, one signing team.
+- Put design reasons in [docs/architecture.md](docs/architecture.md), not in comments. Comment
+  only where an edit to that line would break something, in one line.
 - Look at the interface with `./demo.sh` (sample data, never touches the device); see
   [docs/development.md](docs/development.md). Releases and updates: [docs/building.md](docs/building.md).
 - The review step for every PR is the `pr-review` skill; its profile is

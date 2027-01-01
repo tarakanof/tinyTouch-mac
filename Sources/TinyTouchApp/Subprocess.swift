@@ -12,15 +12,10 @@ struct ProcessOutput: Sendable {
     }
 }
 
-/// Runs a child process to completion without blocking the caller's thread.
 enum Subprocess {
-    /// How long to keep reading after the child exits. Something it started may
-    /// still hold the pipes open, and must not stall the caller for as long as it lives.
+    /// A grandchild may hold the pipes open long after the child exits.
     static let drainTime: Duration = .seconds(2)
 
-    /// `onLine` gets each non-empty output line, in order within a stream, and has
-    /// handled all of them by the time this returns. Cancelling the task sends one
-    /// SIGINT so the child can clean up; its output and exit status still come back.
     static func run(
         _ executable: URL,
         _ arguments: [String],
@@ -40,8 +35,6 @@ enum Subprocess {
         process.standardError = stderr
         process.standardInput = stdin
 
-        // Each reader runs until end-of-file, so output that arrives as the child
-        // exits is neither lost nor reordered.
         let outputs = [stdout.fileHandleForReading, stderr.fileHandleForReading]
         let readers = outputs.map { handle in
             let chunks = Self.chunks(from: handle)
@@ -120,7 +113,6 @@ enum Subprocess {
     }
 }
 
-/// Splits output that arrives in arbitrary chunks into trimmed, non-empty lines.
 struct LineSplitter {
     private var pending = Data()
     private var collected = Data()
@@ -138,7 +130,6 @@ struct LineSplitter {
         return lines
     }
 
-    /// The last line, when the output didn't end with a newline.
     mutating func finish() -> String? {
         defer { pending.removeAll() }
         return Self.line(pending)
@@ -150,8 +141,7 @@ struct LineSplitter {
     }
 }
 
-/// Sends SIGINT exactly once, and only after launch: interrupting a process that
-/// hasn't launched raises, and a second signal would cut the child's cleanup short.
+/// Interrupting before launch raises; a second SIGINT cuts the child's cleanup short.
 private final class Interrupt: @unchecked Sendable {
     private let lock = NSLock()
     private let process: Process

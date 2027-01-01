@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The landing tab: the device as it is right now, anything that needs attention,
-/// and the latest activity.
 struct OverviewView: View {
     @Environment(DeviceStore.self) private var store
     @Environment(AppPreferences.self) private var preferences
@@ -25,12 +23,10 @@ struct OverviewView: View {
             .frame(maxWidth: .infinity)
         }
         .background(alignment: .topLeading) { glow }
-        // The log is read once per visit; each device command pauses password entry.
         .task(id: store.port) { await store.refreshLogs() }
         .motion(.smooth(duration: 0.35), value: store.status != nil)
     }
 
-    /// The ring's light spilling behind the page and under the sidebar.
     private var glow: some View {
         RadialGradient(
             colors: [(store.idleLight.color ?? .clear).opacity(0.24), .clear],
@@ -223,7 +219,6 @@ struct OverviewView: View {
 }
 
 extension DeviceMode {
-    /// The mode without its protocol name, for places where space is short.
     var shortTitle: String {
         switch self {
         case .hid: "Password entry"
@@ -232,7 +227,6 @@ extension DeviceMode {
     }
 }
 
-/// A number or state on Overview that opens the tab it belongs to.
 private struct StatTile: View {
     @Environment(DeviceStore.self) private var store
     let title: String

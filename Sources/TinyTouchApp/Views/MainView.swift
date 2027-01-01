@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The app's main window: first-run setup, then device settings in a sidebar layout.
 struct MainView: View {
     @Environment(DeviceStore.self) private var store
     @Environment(AppPreferences.self) private var preferences
@@ -37,8 +36,6 @@ struct MainView: View {
                         .navigationTitle(store.settingsTab.title)
                         .toolbar(removing: .title)
                         .toolbar {
-                            // A toolbar item on every section also keeps the title bar,
-                            // and the window controls in it, at one height.
                             ToolbarItem(placement: .navigation) {
                                 Text(store.settingsTab.title)
                                     .font(.title2.weight(.semibold))
@@ -61,13 +58,11 @@ struct MainView: View {
         }
         .onDisappear { preferences.mainWindowOpen = false }
         .onChange(of: activeState) {
-            // Picks up changes made outside the app, such as new touches in Activity.
             if activeState == .key, preferences.hasCompletedSetup, !store.isBusy {
                 Task { await refresh(store.settingsTab) }
             }
         }
         .onChange(of: store.isConfigured) {
-            // Someone who already set up tinyTouch with the CLI skips the welcome flow.
             if store.isConfigured, !preferences.hasCompletedSetup, store.setupPhase == .idle {
                 preferences.hasCompletedSetup = true
             }
@@ -108,7 +103,6 @@ struct MainView: View {
 
     private func refresh(_ tab: SettingsTab) async {
         guard store.port != nil else {
-            // Nothing is connected as far as the app knows, so look again.
             await store.refreshAll()
             return
         }
@@ -184,7 +178,6 @@ extension SettingsTab {
     }
 }
 
-/// Shows a placeholder for tabs that need a connected device.
 struct DeviceGate<Content: View>: View {
     @Environment(DeviceStore.self) private var store
     @ViewBuilder let content: Content
@@ -199,13 +192,11 @@ struct DeviceGate<Content: View>: View {
     }
 }
 
-/// The connection, visible from every tab.
 private struct ConnectionPill: View {
     @Environment(DeviceStore.self) private var store
 
     var body: some View {
-        // The toolbar measures the item once and moves it into the overflow menu if it
-        // grows, so the spinner takes the dot's place instead of adding width.
+        // Keep the width constant: the toolbar moves an item that grows into its overflow menu.
         ConnectionBadge(showsPort: false, font: .callout.weight(.medium), showsActivity: true)
         .padding(.horizontal, 10)
         .help(store.port.map { "Connected on \($0.replacingOccurrences(of: "/dev/cu.", with: ""))" } ?? "")
@@ -216,15 +207,12 @@ private struct ConnectionPill: View {
 
 // MARK: - Touch prompt
 
-/// The prompt for a touch or a reconnect, floating over the window. It stays for
-/// the whole command, so it can change in place and end on a confirmation.
 private struct TouchPromptOverlay: View {
     @Environment(DeviceStore.self) private var store
 
     var body: some View {
         ZStack {
             if store.touchPrompt != nil {
-                // Keeps clicks away from the window underneath while the device waits.
                 Color.black.opacity(0.22)
                     .ignoresSafeArea()
                     .contentShape(.rect)
@@ -239,7 +227,6 @@ private struct TouchPromptOverlay: View {
 
 private struct TouchPromptPanel: View {
     @Environment(DeviceStore.self) private var store
-    /// Keeps the text on screen while the panel animates away.
     @State private var shown = TouchPrompt(title: "", detail: "")
 
     var body: some View {
@@ -291,8 +278,6 @@ private struct TouchPromptPanel: View {
     }
 }
 
-/// The touch prompt's symbol in a tinted disc: ripples while it waits for a
-/// finger, then a check once the command went through.
 struct TouchPromptSymbol: View {
     let prompt: TouchPrompt
     var size: CGFloat = 84
@@ -330,7 +315,6 @@ struct TouchPromptSymbol: View {
     }
 }
 
-/// The touch prompt as a row, for the menu bar panel.
 struct TouchPromptCard: View {
     let prompt: TouchPrompt
 
@@ -377,8 +361,6 @@ private struct ToastView: View {
 // MARK: - Apply bar
 
 extension View {
-    /// Floats a glass bar over the bottom of a settings form while `draft` holds
-    /// unsaved edits. Saving them asks for a touch.
     func applyBar(_ draft: SettingsDraft, apply: @escaping () -> Void) -> some View {
         modifier(ApplyBarModifier(draft: draft, apply: apply))
     }

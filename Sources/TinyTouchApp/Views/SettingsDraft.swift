@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Local edits to device settings, saved together with one approval per change.
 @MainActor
 @Observable
 final class SettingsDraft {
@@ -53,7 +52,6 @@ final class SettingsDraft {
     }
 }
 
-/// A number with a slider for coarse changes and a field for exact ones.
 struct NumberSettingRow: View {
     let title: String
     let symbol: String

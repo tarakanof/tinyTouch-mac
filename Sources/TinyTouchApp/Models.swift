@@ -46,8 +46,6 @@ struct DeviceStatus: Sendable {
         "led_idle_effect", "led_idle_cycles", "led_feedback_ms", "piv_auto_type",
     ]
 
-    /// Settings named as `tinytouch config` reports them, decoded from raw status
-    /// so reading them doesn't need a second device command.
     var settings: [String: String] {
         var values: [String: String] = [:]
         for key in Self.settingKeys {
@@ -152,7 +150,6 @@ enum LEDColor: String, CaseIterable, Identifiable, Sendable {
 }
 
 extension LEDColor {
-    /// The colour of the lit ring; nil when the ring is dark.
     var light: Color? { self == .off ? nil : swatch }
 }
 
@@ -196,8 +193,7 @@ enum LEDPreset: String, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
 
-    /// What `tinytouch led preset` writes; mirrors `LED_PRESETS` in the CLI. Staging
-    /// these saves a theme together with the other lighting edits.
+    /// Mirrors `LED_PRESETS` in the CLI.
     var settings: [String: String] {
         let (idle, end, success, failure, effect): (LEDColor, LEDColor, LEDColor, LEDColor, LEDEffect) = switch self {
         case .default: (.blue, .blue, .green, .red, .steady)
@@ -239,7 +235,6 @@ struct FingerInventory: Sendable {
 
     var enrolledCount: Int { fingers.filter(\.isOccupied).count }
 
-    /// Parses `tinytouch fingers`, e.g. "Finger 1: Enrolled: 4 fingerprint views."
     static func parse(_ lines: [String]) -> FingerInventory {
         var inventory = FingerInventory.empty
         for line in lines {
@@ -275,8 +270,6 @@ struct HostList: Sendable {
     var capacity: Int
     var local: String?
 
-    /// Parses `tinytouch computers`, e.g. "HID computers (1 of 8):" followed by IDs,
-    /// with "(this Mac)" after the ID whose pairing key is in this Mac's Keychain.
     static func parse(_ lines: [String]) -> HostList {
         var list = HostList(identifiers: [], capacity: 8)
         for line in lines {
@@ -300,7 +293,6 @@ struct DeviceEvent: Identifiable, Sendable {
     let name: String
     let value: Int
 
-    /// Parses `LOG ms=83368 event=finger_matched value=1`.
     static func parse(_ lines: [String]) -> [DeviceEvent] {
         lines.enumerated().compactMap { index, line in
             guard line.hasPrefix("LOG ") else { return nil }
@@ -344,14 +336,12 @@ struct DeviceEvent: Identifiable, Sendable {
         }
     }
 
-    /// Events whose value is the matched fingerprint template. Other events use the
-    /// value for something else: `piv_crypto_ok` logs the smart card key it used.
+    /// Other events use the value for something else, such as a smart card key.
     private static let namesWithATemplate: Set<String> = [
         "finger_matched", "hid_requested", "hid_typing", "hid_typed", "hid_failed",
         "piv_presence_granted", "piv_discovery_timeout", "piv_pin_typed", "piv_pin_failed",
     ]
 
-    /// The finger this event is about, when the device recorded one.
     var finger: Int? {
         Self.namesWithATemplate.contains(name) && value > 0 ? fingerForTemplate : nil
     }
@@ -361,7 +351,6 @@ struct DeviceEvent: Identifiable, Sendable {
             || name.hasSuffix("_rejected") || name.hasSuffix("_timeout")
     }
 
-    /// True for what a touch sets off: the match, then password or smart card work.
     var followsTouch: Bool {
         (name.hasPrefix("finger_") || name.hasPrefix("hid_") || name.hasPrefix("piv_"))
             && name != "piv_hidden"
@@ -421,7 +410,6 @@ struct DeviceEvent: Identifiable, Sendable {
     }
 }
 
-/// One row in Activity: a touch with everything it led to, or a single device event.
 struct ActivityEntry: Identifiable, Sendable {
     /// Oldest first.
     let events: [DeviceEvent]
@@ -431,7 +419,6 @@ struct ActivityEntry: Identifiable, Sendable {
     var finger: Int? { events.lazy.compactMap(\.finger).first }
     var isProblem: Bool { events.contains(where: \.isProblem) }
 
-    /// The most telling event: a failure first, then how far the touch got.
     private var headline: DeviceEvent {
         let order = [
             "hid_failed", "piv_pin_failed", "piv_crypto_rejected", "piv_discovery_timeout",
@@ -460,7 +447,6 @@ struct ActivityEntry: Identifiable, Sendable {
         isProblem ? "xmark" : (succeeded ? "checkmark" : "touchid")
     }
 
-    /// What happened in order, shown only when a touch led to more than one event.
     var steps: [String] {
         guard events.count > 1 else { return [] }
         var steps = events.map(\.title)
@@ -480,11 +466,9 @@ struct ActivityEntry: Identifiable, Sendable {
             || events.contains { $0.title.localizedCaseInsensitiveContains(search) }
     }
 
-    /// How long after a touch its follow-up events still belong to it.
+    /// Milliseconds.
     private static let window = 15_000
 
-    /// Folds a newest-first event list into rows, newest first. A touch and the
-    /// match, password or smart card events that follow it become one row.
     static func group(_ events: [DeviceEvent]) -> [ActivityEntry] {
         var groups: [[DeviceEvent]] = []
         var open = false

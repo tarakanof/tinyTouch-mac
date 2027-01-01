@@ -105,8 +105,6 @@ private func lines(_ text: String) -> [String] {
     #expect(hosts.local == "fedcba9876543210")
 }
 
-/// What `tinytouch enroll 2` prints outside a terminal, following the firmware's
-/// events: a lift before each view, then touch, lift, touch again.
 private let enrollmentTranscript = """
 Touch the device with a registered finger to unlock configuration.
 Lift your finger away from the sensor.
@@ -164,8 +162,6 @@ Finger 2 is enrolled with all four views.
     #expect(prompt == nil)
 }
 
-/// What `tinytouch mode hid` prints. The sheet must stay up from the touch to
-/// the end, so there is never a line that leaves no prompt.
 @Test func modeSwitchKeepsOnePromptUntilTheCommandEnds() {
     var prompt: TouchPrompt?
     var kinds: [TouchPrompt.Kind?] = []
@@ -187,7 +183,6 @@ Finger 2 is enrolled with all four views.
 }
 
 @Test func setupNeverShowsTheReconnectPrompt() {
-    // Setup shows its own reconnect page, driven by the CLI's app events.
     var prompt = TouchPrompt.after(
         "Touch the device with a registered finger to unlock configuration.",
         current: nil, approval: "Approve setup", step: nil
@@ -217,7 +212,7 @@ Finger 2 is enrolled with all four views.
     #expect(entries.map(\.finger) == [1, nil, 2, nil])
     #expect(entries.map(\.isProblem) == [false, true, false, false])
     #expect(entries[2].steps.dropLast() == ["Touch detected", "Finger 2 matched", "Password requested", "Password typed"])
-    // The duration is formatted for the reader's locale: "1.0 s" or "1,0 s".
+    // The duration follows the reader's locale.
     #expect(entries[2].steps.last?.hasSuffix(" s") == true)
     #expect(entries[2].uptimeText == "1:01")
     #expect(entries[3].steps.isEmpty)
@@ -271,7 +266,7 @@ Finger 2 is enrolled with all four views.
 @Test func onlyEventsThatCarryATemplateNameAFinger() {
     let events = DeviceEvent.parse([
         "LOG ms=1000 event=piv_presence_granted value=5",
-        // The value of a key operation is the smart card key (0x9A), not a finger.
+        // 0x9A, the smart card key, not a finger.
         "LOG ms=1200 event=piv_crypto_ok value=154",
         "LOG ms=30000 event=piv_crypto_rejected value=157",
     ])

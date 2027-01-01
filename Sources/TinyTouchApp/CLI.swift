@@ -8,9 +8,6 @@ struct CLIError: LocalizedError, Sendable {
     var errorDescription: String? { message }
 }
 
-/// Runs the `tinytouch` CLI bundled in the app, or an installed one during development.
-/// The CLI owns the serial protocol, the HID helper lease, and Keychain access, so the
-/// app never opens the port itself.
 final class CLI: Sendable {
     static let bundled = Bundle.main.bundleURL
         .appendingPathComponent("Contents/Resources/tinytouch/tinytouch")
@@ -46,7 +43,7 @@ final class CLI: Sendable {
         #endif
     }
 
-    /// Match the identifier and signing team pinned by build-app.sh.
+    /// Must match the requirement pinned in build-app.sh.
     static func trusted(_ url: URL) -> Bool {
         var app: SecCode?
         var appCode: SecStaticCode?
@@ -83,9 +80,7 @@ final class CLI: Sendable {
         ]
     }
 
-    /// Runs one CLI command after any command already in flight finishes.
-    /// The device serial port is exclusive, so commands never overlap.
-    /// `onLine` has seen every output line, in order, by the time this returns.
+    /// Queued behind any running command, because the serial port is exclusive.
     func run(
         _ arguments: [String],
         input: String? = nil,
@@ -96,7 +91,7 @@ final class CLI: Sendable {
         }
     }
 
-    /// Runs a command that does not touch the device and may skip the queue.
+    /// Skips the queue: only for commands that never touch the device.
     func runDetached(_ arguments: [String]) async throws -> ProcessOutput {
         try await execute(arguments, input: nil, onLine: { _ in })
     }
@@ -106,18 +101,15 @@ final class CLI: Sendable {
         input: String?,
         onLine: @escaping @MainActor (String) -> Void
     ) async throws -> ProcessOutput {
-        // Recheck queued commands too, including after an app replacement.
+        // Checked per command: the app can be replaced while one is queued.
         guard verify(executable) else {
             throw CLIError(message: "Cannot verify the bundled CLI. Reinstall tinyTouch.", status: 1)
         }
 
-        // Cancelling sends SIGINT, which lets the CLI run its own cleanup, e.g.
-        // removing a partial enrollment; it then exits with status 130.
         let result = try await Subprocess.run(
             executable, arguments, input: input, environment: Self.childEnvironment, onLine: onLine
         )
-        // A command that finished before the interrupt landed changed the device,
-        // so it counts as done rather than cancelled.
+        // Checked first: a command that beat the interrupt did change the device.
         if result.status == 0 { return result }
         if Task.isCancelled || result.status == 130 { throw CancellationError() }
         throw CLIError(message: Self.errorMessage(from: result), status: result.status)
