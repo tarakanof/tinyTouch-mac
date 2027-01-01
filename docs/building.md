@@ -23,7 +23,7 @@ swift test                             # parser, process runner and store tests
 If you cloned without `--recurse-submodules`, run `git submodule update --init` first.
 
 `build-app.sh` builds the CLI from the `tinytouch` submodule unless
-`build/cli/bin/tinytouch` already exists (or `TINYTOUCH_CLI_BUNDLE` points at one),
+`build/cli/bin/tinytouch` was built for the same submodule commit and signing identity (or `TINYTOUCH_CLI_BUNDLE` points at one),
 compiles `Resources/AppIcon.icon` with `actool`, and signs with your first
 Developer ID or Apple Development identity (override with `SIGN_IDENTITY`).
 
@@ -115,5 +115,3 @@ The app's version is in `VERSION`. The CLI and firmware keep their own versions.
 - `Contents/MacOS/TinyTouchApp` is the app.
 - `Contents/Resources/tinytouch/` is the PyInstaller CLI, signed as `com.tinytouch.cli`.
   The HID helper's launch agent runs it from here.
-- `Contents/Helpers/tinytouch-askpass` shows the administrator password prompt that
-  `sudo` needs when the CLI pairs a smart card identity.

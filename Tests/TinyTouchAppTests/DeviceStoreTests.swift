@@ -49,6 +49,13 @@ private struct FakeCLI {
             echo "Space for 9 additional fingers." ;;
           *" keyboard-layout") echo "HID keyboard layout: auto." ;;
           *" setup "*)
+            if [ -f "$dir/pairing" ]; then
+              echo '@tinytouch {"event": "admin_authorization"}'
+              echo "Touch the device with a registered finger to unlock configuration."
+              while [ -f "$dir/pairing" ]; do sleep 0.02; done
+              echo "If macOS prompts for the smart card PIN, enter 111111."
+              while [ -f "$dir/pairing-finish" ]; do sleep 0.02; done
+            fi
             pause slow-setup 1
             if [ -f "$dir/setup-fails" ]; then echo "Error: The password did not match." >&2; exit 1; fi
             echo '@tinytouch {"event": "ready", "mode": "hid"}' ;;
@@ -59,7 +66,7 @@ private struct FakeCLI {
         esac
         """#).write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
-        cli = CLI(executable: script)
+        cli = CLI(executable: script, verify: { _ in true })
     }
 
     func set(_ flag: String) {
@@ -374,4 +381,24 @@ private func isolatedDefaults() -> UserDefaults {
     fake.clear("repair-fails")
     await store.repairHelper()
     #expect(defaults.string(forKey: DeviceStore.helperBuildKey) == DeviceStore.appBuild)
+}
+
+@MainActor
+@Test func pairingStatusCoversTheTouchAfterAuthorization() async throws {
+    let fake = try FakeCLI()
+    defer { fake.remove() }
+    let store = DeviceStore(cli: fake.cli)
+    await store.refreshAll()
+    fake.set("pairing")
+    fake.set("pairing-finish")
+    let setup = Task { await store.runSetup(mode: .piv, password: nil) }
+    defer { store.resetSetup() }
+    let pairing = SetupPhase.running("Pairing the smart card. Approve any macOS prompts.")
+    try await wait { store.touchPrompt?.kind == .touch }
+    #expect(store.setupPhase == pairing)
+    fake.clear("pairing")
+    try await wait { store.touchPrompt == nil }
+    #expect(store.setupPhase == pairing)
+    fake.clear("pairing-finish")
+    #expect(await setup.value)
 }

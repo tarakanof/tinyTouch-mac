@@ -19,6 +19,7 @@ struct PasswordField: View {
                 }
             }
             .onSubmit(onSubmit)
+            .onChange(of: text) { if text.isEmpty { revealed = false } }
             Button {
                 revealed.toggle()
             } label: {
@@ -129,7 +130,11 @@ struct ChangePasswordSheet: View {
             Text("tinyTouch would type a password that doesn't unlock this Mac. Save it only if you use tinyTouch for something else.")
         }
         // Closing the sheet during the check must not save the password afterwards.
-        .onDisappear { check?.cancel() }
+        .onDisappear {
+            check?.cancel()
+            password = ""
+            confirmation = ""
+        }
     }
 
     private var canSave: Bool {
@@ -160,6 +165,8 @@ struct ChangePasswordSheet: View {
     }
 
     private func commit(_ password: String) {
+        self.password = ""
+        confirmation = ""
         saving = true
         Task {
             let saved = await store.changePassword(password, finger: finger == 0 ? nil : finger)
@@ -200,6 +207,7 @@ struct KeychainPasswordSheet: View {
         }
         .padding(24)
         .frame(width: 380)
+        .onDisappear { password = "" }
     }
 
     private func allow() {

@@ -264,7 +264,7 @@ struct DisconnectedMessage: View {
             ContentUnavailableView {
                 Label("tinyTouch is incomplete", systemImage: "terminal")
             } description: {
-                Text("The command-line tool inside the app is missing. Reinstall tinyTouch.")
+                Text("The command-line tool inside the app is missing or cannot be verified. Reinstall tinyTouch.")
             } actions: {
                 Button("Check Again") {
                     Task { await store.relocateCLI() }
