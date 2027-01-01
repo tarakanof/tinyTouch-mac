@@ -39,7 +39,8 @@ reading stops two seconds after the child exits.
 
 `PortWatcher` listens to IOKit for the same `IOSerialBSDClient` class the CLI scans.
 The store waits a second after a change, so that a reconnecting device can finish
-enumerating. A change seen while a command runs is handled once the app is idle,
+enumerating. A device that disappears is marked disconnected right away, even while a
+command runs. One that appears while a command runs is looked for once the app is idle,
 because that command, such as setup waiting for a reconnect, owns the port.
 
 The port list holds every USB serial device. Only a port that answered as tinyTouch
@@ -51,8 +52,8 @@ Refreshes nobody asked for are quiet: they never raise an alert.
 
 ## Touch prompts
 
-The CLI prints nothing when a touch is accepted. The prompt therefore moves through
-three phases:
+The CLI prints nothing when a touch is accepted. The prompt of a command sent through
+`DeviceStore.device` therefore moves through three phases:
 
 1. `waiting`: the CLI asked for a finger.
 2. `finishing`: the CLI printed something else. The touch is over, accepted or not,
@@ -61,10 +62,13 @@ three phases:
 
 A `reconnect` prompt stays up until the command ends.
 
-Each prompt has an `owner`, the command that put it up and the only one that may change
+Such a prompt has an `owner`, the command that put it up and the only one that may change
 or end it. Without it, a read queued behind an approval would produce output that
 changes the approval's prompt. Only one approval runs at a time, because the sheet
 could not cancel a second one queued behind it.
+
+Setup's touch prompt has no owner and skips the last two phases: the next app event, or
+any output that isn't about the touch, clears it, because setup shows its own progress.
 
 `approvalTask`, `enrollmentRun` and `setupRun` each hold the CLI run itself, so
 cancelling one interrupts that command and never the refreshes that follow it.
