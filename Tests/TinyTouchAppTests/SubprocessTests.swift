@@ -96,3 +96,18 @@ private let shell = URL(fileURLWithPath: "/bin/sh")
         try await Subprocess.run(URL(fileURLWithPath: "/nonexistent/tinytouch"), [])
     }
 }
+
+@Test func rejectsExternalExecutablesEvenWhenSignedByApple() {
+    #expect(!CLI.trusted(shell))
+}
+
+@Test func cliLaunchUsesOnlyApprovedEnvironment() async throws {
+    let cli = CLI(executable: URL(fileURLWithPath: "/usr/bin/env"))
+    let expected: Set<String> = ["PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG",
+                                 "NO_COLOR", "TERM", "PYTHONUNBUFFERED"]
+    #expect(Set(CLI.childEnvironment.keys) == expected)
+    for result in [try await cli.run([]), try await cli.runDetached([])] {
+        #expect(result.lines.contains("PATH=/usr/bin:/bin:/usr/sbin:/sbin"))
+        #expect(!result.lines.contains { $0.hasPrefix("SUDO_ASKPASS=") || $0.hasPrefix("PYTHONPATH=") })
+    }
+}

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds dist/tinyTouch.app with the tinytouch CLI and the askpass helper inside it.
+# Builds dist/tinyTouch.app with the tinytouch CLI inside it.
 set -eu
 
 cd "$(dirname "$0")"
@@ -32,13 +32,12 @@ bin="$(swift build -c release --show-bin-path)"
 
 app=dist/tinyTouch.app
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Helpers" "$app/Contents/Frameworks"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
 cp "$bin/TinyTouchApp" "$app/Contents/MacOS/TinyTouchApp"
 ditto "$bin/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
 # Sparkle uses its XPC services only in sandboxed apps; this app isn't sandboxed.
 rm -rf "$app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices" \
   "$app/Contents/Frameworks/Sparkle.framework/XPCServices"
-cp "$bin/TinyTouchAskpass" "$app/Contents/Helpers/tinytouch-askpass"
 ditto "$cli" "$app/Contents/Resources/tinytouch"
 xcrun actool Resources/AppIcon.icon --compile "$app/Contents/Resources" \
   --platform macosx --minimum-deployment-target 27.0 --app-icon AppIcon \
@@ -69,8 +68,6 @@ if [ "${RELEASE:-0}" = 1 ]; then
     --requirements "=designated => $requirement" "$cli_dir/tinytouch"
   codesign --verify --strict -R "=$requirement" "$cli_dir/tinytouch"
 fi
-codesign --force --sign "${identity:--}" --options runtime $timestamp \
-  "$app/Contents/Helpers/tinytouch-askpass"
 # Sparkle's helpers inside out, then the framework, as Sparkle documents.
 sparkle="$app/Contents/Frameworks/Sparkle.framework"
 codesign --force --sign "${identity:--}" --options runtime $timestamp "$sparkle/Versions/B/Autoupdate"

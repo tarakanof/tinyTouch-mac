@@ -58,7 +58,7 @@ struct OnboardingView: View {
         }
         .background { Backdrop() }
         .onAppear(perform: start)
-        .onDisappear(perform: stopPasswordCheck)
+        .onDisappear { stopPasswordCheck(); password = "" }
         .onChange(of: store.port) { if step == .connect, store.port != nil { go(to: .mode) } }
         .onChange(of: store.setupPhase) {
             guard step == .working else { return }
@@ -201,7 +201,7 @@ struct OnboardingView: View {
         } else {
             OnboardingPage(
                 title: "Set up the smart card",
-                subtitle: "tinyTouch creates a smart card identity and pairs it with your macOS account. macOS asks for your administrator password to pair it."
+                subtitle: "tinyTouch creates a smart card identity and pairs it with your macOS account. macOS asks you to authorize pairing."
             ) {
                 Label("Keep your finger off the sensor while the identity is created.", systemImage: "hand.raised.fill")
                     .foregroundStyle(.secondary)
@@ -363,7 +363,7 @@ struct OnboardingView: View {
                 if matches == false { confirmingMismatch = true } else { runSetup() }
             }
         case .working:
-            runSetup()
+            if mode == .hid { back() } else { runSetup() }
         case .enroll:
             go(to: .done)
         case .done:
@@ -374,9 +374,8 @@ struct OnboardingView: View {
     private func runSetup() {
         go(to: .working)
         let secret = mode == .hid ? password : nil
-        Task {
-            if await store.runSetup(mode: mode, password: secret) { password = "" }
-        }
+        password = ""
+        Task { _ = await store.runSetup(mode: mode, password: secret) }
     }
 
     private var checkingPassword: Bool { passwordCheck != nil }
@@ -387,6 +386,7 @@ struct OnboardingView: View {
     }
 
     private func back() {
+        password = ""
         stopPasswordCheck()
         switch step {
         case .mode: go(to: .welcome, forward: false)

@@ -115,5 +115,3 @@ The app's version is in `VERSION`. The CLI and firmware keep their own versions.
 - `Contents/MacOS/TinyTouchApp` is the app.
 - `Contents/Resources/tinytouch/` is the PyInstaller CLI, signed as `com.tinytouch.cli`.
   The HID helper's launch agent runs it from here.
-- `Contents/Helpers/tinytouch-askpass` shows the administrator password prompt that
-  `sudo` needs when the CLI pairs a smart card identity.

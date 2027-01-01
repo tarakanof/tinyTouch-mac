@@ -18,10 +18,6 @@ let package = Package(
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]),
             ]
         ),
-        .executableTarget(
-            name: "TinyTouchAskpass",
-            path: "Sources/TinyTouchAskpass"
-        ),
         .testTarget(
             name: "TinyTouchAppTests",
             dependencies: ["TinyTouchApp"],
