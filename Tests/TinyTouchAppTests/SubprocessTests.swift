@@ -102,7 +102,7 @@ private let shell = URL(fileURLWithPath: "/bin/sh")
 }
 
 @Test func cliLaunchUsesOnlyApprovedEnvironment() async throws {
-    let cli = CLI(executable: URL(fileURLWithPath: "/usr/bin/env"))
+    let cli = CLI(executable: URL(fileURLWithPath: "/usr/bin/env"), verify: { _ in true })
     let expected: Set<String> = ["PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG",
                                  "NO_COLOR", "TERM", "PYTHONUNBUFFERED"]
     #expect(Set(CLI.childEnvironment.keys) == expected)
@@ -110,4 +110,22 @@ private let shell = URL(fileURLWithPath: "/bin/sh")
         #expect(result.lines.contains("PATH=/usr/bin:/bin:/usr/sbin:/sbin"))
         #expect(!result.lines.contains { $0.hasPrefix("SUDO_ASKPASS=") || $0.hasPrefix("PYTHONPATH=") })
     }
+}
+
+@Test func rejectsWrongSignerEvenWithMatchingIdentifier() async throws {
+    let team = "ABCDE12345"
+    #expect(!CLI.validSignature(shell, team: team))
+    let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: copy)
+    defer { try? FileManager.default.removeItem(at: copy) }
+    let signed = try await Subprocess.run(URL(fileURLWithPath: "/usr/bin/codesign"),
+        ["--force", "--sign", "-", "--identifier", "com.tinytouch.cli", copy.path])
+    try #require(signed.status == 0)
+    #expect(!CLI.validSignature(copy, team: team))
+}
+
+@Test func bothLaunchPathsRequireVerification() async {
+    let cli = CLI(executable: shell)
+    await #expect(throws: CLIError.self) { try await cli.run(["-c", "true"]) }
+    await #expect(throws: CLIError.self) { try await cli.runDetached(["-c", "true"]) }
 }

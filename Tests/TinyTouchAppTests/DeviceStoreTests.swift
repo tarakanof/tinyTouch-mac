@@ -59,7 +59,7 @@ private struct FakeCLI {
         esac
         """#).write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
-        cli = CLI(executable: script)
+        cli = CLI(executable: script, verify: { _ in true })
     }
 
     func set(_ flag: String) {

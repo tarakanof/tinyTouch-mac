@@ -16,7 +16,10 @@ build="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
 
 # The CLI is built from the tinytouch submodule; set TINYTOUCH_CLI_BUNDLE to reuse a build.
 cli="${TINYTOUCH_CLI_BUNDLE:-build/cli/bin/tinytouch}"
-if [ ! -x "$cli/tinytouch" ]; then
+revision="$(git -C tinytouch rev-parse HEAD)"
+if [ -n "${TINYTOUCH_CLI_BUNDLE:-}" ]; then
+  test -x "$cli/tinytouch" || { echo "Missing CLI in $cli" >&2; exit 1; }
+elif [ ! -x "$cli/tinytouch" ] || [ "$(cat build/cli/revision 2>/dev/null || true)" != "$revision" ]; then
   if [ ! -f tinytouch/release/build-standalone-macos.sh ]; then
     echo "The tinytouch submodule is missing. Run: git submodule update --init" >&2
     exit 1
@@ -25,6 +28,7 @@ if [ ! -x "$cli/tinytouch" ]; then
   TINYTOUCH_BUILD_DIR="$PWD/build/cli" TINYTOUCH_VENV_DIR="$PWD/build/cli-venv" \
     TINYTOUCH_OUTPUT="$PWD/build/cli/tinytouch.tar.gz" \
     zsh tinytouch/release/build-standalone-macos.sh
+  echo "$revision" > build/cli/revision
 fi
 
 swift build -c release
@@ -76,6 +80,13 @@ codesign --force --sign "${identity:--}" --options runtime $timestamp "$sparkle"
 # The CLI keeps its own signature and identifier so Keychain keeps trusting it.
 codesign --force --sign "${identity:--}" --options runtime $timestamp "$app"
 codesign --verify --strict "$app"
+# Verify the same requirement as CLI.trusted, including for cached or supplied builds.
+app_team="$(codesign -d --verbose=2 "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+requirement="identifier \"com.tinytouch.cli\" and anchor apple generic and certificate leaf[subject.OU] = \"$app_team\""
+if ! codesign --verify --strict -R "=$requirement" "$app/Contents/Resources/tinytouch/tinytouch"; then
+  echo "The bundled CLI must be signed by the app's signing team ($app_team)." >&2
+  exit 1
+fi
 echo "Signed with: ${identity:-ad-hoc}"
 
 echo "Built $(pwd)/$app"

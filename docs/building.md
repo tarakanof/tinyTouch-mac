@@ -23,7 +23,7 @@ swift test                             # parser, process runner and store tests
 If you cloned without `--recurse-submodules`, run `git submodule update --init` first.
 
 `build-app.sh` builds the CLI from the `tinytouch` submodule unless
-`build/cli/bin/tinytouch` already exists (or `TINYTOUCH_CLI_BUNDLE` points at one),
+`build/cli/bin/tinytouch` was built for the same submodule commit (or `TINYTOUCH_CLI_BUNDLE` points at one),
 compiles `Resources/AppIcon.icon` with `actool`, and signs with your first
 Developer ID or Apple Development identity (override with `SIGN_IDENTITY`).
 
