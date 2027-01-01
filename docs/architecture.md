@@ -39,7 +39,7 @@ reading stops two seconds after the child exits.
 
 `PortWatcher` listens to IOKit for the same `IOSerialBSDClient` class the CLI scans.
 The store waits a second after a change, so that a reconnecting device can finish
-enumerating. A device that disappears is marked disconnected right away, even while a
+enumerating. A device that disappears is marked disconnected even while a
 command runs. One that appears while a command runs is looked for once the app is idle,
 because that command, such as setup waiting for a reconnect, owns the port.
 
@@ -47,6 +47,17 @@ The port list holds every USB serial device. Only a port that answered as tinyTo
 before, or that the person picked, is known to be one. When a known port doesn't
 answer, the app shows the error; when only unknown ports fail, it shows
 "disconnected".
+
+## Refreshing
+
+Discovery, status, fingerprints and helper health are shared by the whole app.
+`refreshAll` runs once at a time: a caller that arrives during a full refresh waits for
+it instead of starting another, and the refresh keeps going if a view stops waiting. A
+port change waits for a running refresh and then scans again, because the change may be
+newer than that refresh's scan.
+
+The Computers and Activity reads belong to their tab. Leaving the tab cancels them, so
+a queued read never reaches the device.
 
 Refreshes nobody asked for are quiet: they never raise an alert.
 

@@ -161,6 +161,7 @@ final class DeviceStore {
     private var enrollmentRun: Task<ProcessOutput, Error>?
     private var approvalTask: Task<ProcessOutput, Error>?
     private var setupRun: Task<ProcessOutput, Error>?
+    private var fullRefresh: Task<Void, Never>?
     private var portWatcher: PortWatcher?
     private var portChangeTask: Task<Void, Never>?
     private var portChangePending = false
@@ -190,8 +191,10 @@ final class DeviceStore {
     }
 
     var preferredPort: String? {
-        get { UserDefaults.standard.string(forKey: "port") }
-        set { UserDefaults.standard.set(newValue, forKey: "port") }
+        get { defaults.string(forKey: "port") }
+        set {
+            if newValue != preferredPort { defaults.set(newValue, forKey: "port") }
+        }
     }
 
     private let defaults: UserDefaults
@@ -226,6 +229,7 @@ final class DeviceStore {
     }
 
     func relocateCLI() async {
+        await fullRefresh?.value
         cli = CLI.locate()
         connection = cli == nil ? .noCLI : .searching
         if cli != nil { await refreshAll() }
@@ -242,19 +246,31 @@ final class DeviceStore {
         }
     }
 
-    private func rescanPorts() async {
+    func rescanPorts() async {
+        // A hot-plug event may be newer than a scan already in progress.
+        while let fullRefresh { await fullRefresh.value }
+        guard let connected = port else {
+            // Claim discovery before scanning so focus cannot race the hot-plug scan.
+            if isBusy { portChangePending = true } else { await refreshAll() }
+            return
+        }
         guard let cli, let result = try? await cli.runDetached(["ports", "--json"]) else { return }
+        while let fullRefresh { await fullRefresh.value }
+        // Another scan may have disconnected the old port or found its replacement.
+        if let port, port != connected { return }
         let ports = Self.decodePorts(result.stdout)
         availablePorts = ports
-        if let port, !ports.contains(port) {
+        if port == connected, !ports.contains(connected) {
             connection = .disconnected
             status = nil
-        } else if port == nil, !ports.isEmpty {
-            if isBusy { portChangePending = true } else { await refreshAll() }
+        }
+        if port == nil, !ports.isEmpty {
+            if isBusy { portChangePending = true } else { await refreshAll(scanned: ports) }
         }
     }
 
     func selectPort(_ selected: String) async {
+        await fullRefresh?.value
         preferredPort = selected
         if port != selected {
             connection = .searching
@@ -267,7 +283,38 @@ final class DeviceStore {
 
     // MARK: - Reading state
 
-    func refreshAll() async {
+    /// Returns a handle only for reads the visible tab owns; shared reads must not be cancelled.
+    func refreshOnFocus(_ tab: SettingsTab) -> Task<Void, Never>? {
+        guard port != nil else {
+            Task { await refreshAll() }
+            return nil
+        }
+        switch tab {
+        case .overview, .signIn, .lighting: Task { await refreshStatus(quiet: true) }
+        case .maintenance: Task { await refreshHelper() }
+        case .fingers: Task { await refreshFingers() }
+        case .computers: return Task { await refreshHosts() }
+        case .activity: return Task { await refreshLogs() }
+        case .app, .menu, .about: break
+        }
+        return nil
+    }
+
+    func refreshAll(scanned: [String]? = nil) async {
+        if let fullRefresh {
+            await fullRefresh.value
+            return
+        }
+        // Discovery belongs to the store even if a view stops waiting for it.
+        let refresh = Task {
+            defer { fullRefresh = nil }
+            await loadDevice(scanned: scanned)
+        }
+        fullRefresh = refresh
+        await refresh.value
+    }
+
+    private func loadDevice(scanned: [String]?) async {
         #if DEBUG
         if isDemo { return }
         #endif
@@ -280,20 +327,24 @@ final class DeviceStore {
         if catalog.isEmpty { await loadCatalog() }
         await refreshHelper()
         await migrateHelperIfNeeded()
-        guard await resolvePort() else { return }
+        guard await resolvePort(scanned: scanned) else { return }
         await refreshFingers()
         await refreshLayout()
     }
 
-    private func resolvePort() async -> Bool {
+    private func resolvePort(scanned: [String]?) async -> Bool {
         guard let cli else { return false }
         if port == nil { connection = .searching }
         let ports: [String]
-        do {
-            ports = Self.decodePorts(try await cli.runDetached(["ports", "--json"]).stdout)
-        } catch {
-            connection = .failed(error.localizedDescription)
-            return false
+        if let scanned {
+            ports = scanned
+        } else {
+            do {
+                ports = Self.decodePorts(try await cli.runDetached(["ports", "--json"]).stdout)
+            } catch {
+                connection = .failed(error.localizedDescription)
+                return false
+            }
         }
         availablePorts = ports
         guard !ports.isEmpty else {
@@ -330,14 +381,19 @@ final class DeviceStore {
     }
 
     func refreshStatus(quiet: Bool = false) async {
+        if quiet, let fullRefresh {
+            await fullRefresh.value
+            return
+        }
         guard let port else {
             await refreshAll()
             return
         }
         do {
-            status = try await readStatus(port)
+            let current = try await readStatus(port)
+            if !Task.isCancelled, self.port == port { status = current }
         } catch {
-            if !quiet { report(error) }
+            if !quiet, !Task.isCancelled { report(error) }
         }
     }
 
@@ -352,18 +408,29 @@ final class DeviceStore {
         })
     }
 
+    /// Keep tab reads in the caller's task so leaving the tab cancels queued work.
+    private func read(_ command: String) async -> ProcessOutput? {
+        guard let cli, let port, !Task.isCancelled else { return nil }
+        var result: ProcessOutput?
+        await perform(quiet: true) {
+            result = try await cli.run(["--port", port, command])
+        }
+        return Task.isCancelled || self.port != port ? nil : result
+    }
+
     func refreshFingers() async {
-        guard let result = await device(["fingers"], quiet: true) else { return }
-        fingers = FingerInventory.parse(result.lines)
+        guard let result = await read("fingers") else { return }
+        let lines = result.lines
+        fingers = FingerInventory.parse(lines)
         // Only a complete inventory ends with this line.
-        if result.lines.contains(where: { $0.hasPrefix("Space for ") }) {
+        if lines.contains(where: { $0.hasPrefix("Space for ") }) {
             preferences?.keepFingerNames(for: fingers.fingers.filter(\.isOccupied).map(\.number))
         }
     }
 
     func refreshHosts() async {
-        guard let result = await device(["computers"], quiet: true) else {
-            hostsReadFailed = hosts == nil
+        guard let result = await read("computers") else {
+            if !Task.isCancelled { hostsReadFailed = hosts == nil }
             return
         }
         hosts = HostList.parse(result.lines)
@@ -371,12 +438,12 @@ final class DeviceStore {
     }
 
     func refreshLogs() async {
-        guard let result = await device(["logs"], quiet: true) else { return }
+        guard let result = await read("logs") else { return }
         events = DeviceEvent.parse(result.lines)
     }
 
     func refreshLayout() async {
-        guard let result = await device(["keyboard-layout"], quiet: true),
+        guard let result = await read("keyboard-layout"),
               let line = result.lines.first(where: { $0.hasPrefix("HID keyboard layout:") }) else { return }
         keyboardLayout = line.replacingOccurrences(of: "HID keyboard layout:", with: "")
             .trimmingCharacters(in: CharacterSet(charactersIn: " ."))
@@ -391,11 +458,12 @@ final class DeviceStore {
         let plist = (try? Data(contentsOf: agent)).flatMap {
             try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any]
         }
-        helperInstalled = plist != nil
-        helperExecutable = (plist?["ProgramArguments"] as? [String])?.first
         let service = try? await Subprocess.run(
             URL(fileURLWithPath: "/bin/launchctl"), ["print", "gui/\(getuid())/com.tinytouch.helper"]
         )
+        guard !Task.isCancelled else { return }
+        helperInstalled = plist != nil
+        helperExecutable = (plist?["ProgramArguments"] as? [String])?.first
         let wasRunning = helperRunning
         helperRunning = service?.status == 0 && service?.stdout.contains("state = running") == true
         if wasRunning, !helperRunning, helperInstalled {
@@ -603,6 +671,7 @@ final class DeviceStore {
         }
         touchPrompt = nil
         if setupRun == run, outcome != .done { setupPhase = outcome }
+        await fullRefresh?.value
         await refreshAll()
         guard setupRun == run else { return false }
         setupRun = nil
@@ -659,6 +728,7 @@ final class DeviceStore {
     func factoryReset() async {
         guard await device(["factory-reset"], input: "y\n", approval: "Factory reset") != nil else { return }
         lastMessage = "tinyTouch was reset. Run setup to use it again."
+        await fullRefresh?.value
         await refreshAll()
     }
 
@@ -670,7 +740,6 @@ final class DeviceStore {
         input: String? = nil,
         approval: String? = nil,
         step: String? = nil,
-        quiet: Bool = false,
         onLine: @escaping @MainActor (String) -> Void = { _ in }
     ) async -> ProcessOutput? {
         guard let cli, let port else { return nil }
@@ -682,7 +751,7 @@ final class DeviceStore {
             touchPrompt?.owner = command
         }
         var result: ProcessOutput?
-        await perform(quiet: quiet) {
+        await perform {
             let task = Task {
                 try await cli.run(["--port", port] + arguments, input: input) { line in
                     self.followPrompt(line, command: command, approval: approval, step: step)

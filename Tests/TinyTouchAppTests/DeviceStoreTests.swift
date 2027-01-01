@@ -21,12 +21,17 @@ private struct FakeCLI {
         dir=$(dirname "$0")
         trap 'exit 130' INT
         pause() { if [ -f "$dir/$1" ]; then sleep "$2" >/dev/null 2>&1 & wait; fi; }
+        echo "$*" >> "$dir/invocations"
         case "$*" in
           "--version") echo "tinyTouch CLI 9.9.9" ;;
-          "ports --json") pause slow-ports 0.6; echo "[\"$port\"]" ;;
+          "ports --json")
+            pause slow-ports 0.6
+            if [ -f "$dir/moved" ]; then port="$port-new"; fi
+            echo "[\"$port\"]" ;;
           "config list --json") echo '{}' ;;
           *" status")
             if [ -f "$dir/no-answer" ]; then echo "Error: tinyTouch did not acknowledge STATUS." >&2; exit 1; fi
+            if [ -f "$dir/updated" ]; then echo '{"mode": "hid", "firmware": "10.0.0"}'; exit 0; fi
             echo '{"mode": "hid", "fingerprints": "4", "hosts": "1", "firmware": "9.9.9"}' ;;
           *" mode hid")
             echo "Touch the device with a registered finger to unlock configuration."
@@ -42,6 +47,7 @@ private struct FakeCLI {
             if [ -f "$dir/no-match" ]; then echo "Error: No enrolled fingerprint matched." >&2; exit 1; fi
             echo "Updated the settings." ;;
           *" fingers")
+            if [ -f "$dir/empty" ]; then echo "Space for 10 additional fingers."; exit 0; fi
             echo "Finger 1: Enrolled: 4 fingerprint views."
             pause slow-fingers 0.3
             echo "Space for 9 additional fingers." ;;
@@ -79,6 +85,11 @@ private struct FakeCLI {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    var invocations: [String] {
+        let log = (try? String(contentsOf: directory.appendingPathComponent("invocations"), encoding: .utf8)) ?? ""
+        return log.split(separator: "\n").map { $0.replacingOccurrences(of: "--port \(port) ", with: "") }
+    }
+
     var configCommands: [String] {
         let log = (try? String(contentsOf: directory.appendingPathComponent("commands"), encoding: .utf8)) ?? ""
         return log.split(separator: "\n").map { $0.replacingOccurrences(of: "--port \(port) ", with: "") }
@@ -105,6 +116,86 @@ private func wait(until condition: () -> Bool) async throws {
     #expect(store.status?.mode == .hid)
     #expect(store.fingers.enrolledCount == 1)
     #expect(store.keyboardLayout == "auto")
+    #expect(!store.isBusy)
+}
+
+@MainActor
+@Test func overlappingRefreshesShareDiscoveryAndDeviceReads() async throws {
+    let fake = try FakeCLI()
+    defer { fake.remove() }
+    let store = DeviceStore(cli: fake.cli, defaults: isolatedDefaults())
+    fake.set("slow-ports")
+    let first = Task { await store.refreshAll() }
+    try await wait { fake.invocations.contains("ports --json") }
+    await store.refreshAll()
+    await first.value
+    #expect(fake.invocations == ["--version", "config list --json", "ports --json", "status", "fingers", "keyboard-layout"])
+    #expect(store.port == fake.port)
+}
+
+@MainActor
+@Test func reconnectUsesThePortsAlreadyScanned() async throws {
+    let fake = try FakeCLI()
+    defer { fake.remove() }
+    let store = DeviceStore(cli: fake.cli, defaults: isolatedDefaults())
+    fake.set("slow-ports")
+    let reconnect = Task { await store.rescanPorts() }
+    try await wait { fake.invocations.contains("ports --json") }
+    await store.refreshAll()
+    await reconnect.value
+    #expect(store.port == fake.port)
+    #expect(fake.invocations.filter { $0 == "ports --json" }.count == 1)
+}
+
+@MainActor
+@Test func overlappingPortChangesDiscoverTheReplacementPort() async throws {
+    let fake = try FakeCLI()
+    defer { fake.remove() }
+    let store = DeviceStore(cli: fake.cli, defaults: isolatedDefaults())
+    await store.refreshAll()
+    fake.set("slow-ports")
+    let unplug = Task { await store.rescanPorts() }
+    try await wait { fake.invocations.last == "ports --json" }
+    fake.set("moved")
+    await store.rescanPorts()
+    await unplug.value
+    #expect(store.port == fake.port + "-new")
+    #expect(fake.invocations.filter { $0 == "ports --json" }.count == 3)
+}
+
+@MainActor
+@Test func navigationDoesNotOwnSharedFocusChecks() async throws {
+    let fake = try FakeCLI()
+    defer { fake.remove() }
+    let store = DeviceStore(cli: fake.cli, defaults: isolatedDefaults())
+    await store.refreshAll()
+    fake.set("empty")
+    let inventory = store.refreshOnFocus(.fingers)
+    inventory?.cancel()
+    #expect(inventory == nil)
+    fake.set("updated")
+    let statusRead = store.refreshOnFocus(.overview)
+    statusRead?.cancel()
+    #expect(statusRead == nil)
+    #expect(store.refreshOnFocus(.maintenance) == nil)
+    try await wait { store.status?.firmware == "10.0.0" && store.fingers.enrolledCount == 0 }
+}
+
+@MainActor
+@Test func leavingATabSkipsItsQueuedRead() async throws {
+    let fake = try FakeCLI()
+    defer { fake.remove() }
+    let store = DeviceStore(cli: fake.cli, defaults: isolatedDefaults())
+    await store.refreshAll()
+    fake.set("slow-fingers")
+    let first = Task { await store.refreshFingers() }
+    try await wait { fake.invocations.last == "fingers" }
+    let read = try #require(store.refreshOnFocus(.activity))
+    try await wait { store.busyCount == 2 }
+    read.cancel()
+    await first.value
+    await read.value
+    #expect(!fake.invocations.contains("logs"))
     #expect(!store.isBusy)
 }
 
