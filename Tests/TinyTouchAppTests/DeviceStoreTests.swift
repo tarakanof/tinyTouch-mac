@@ -2,8 +2,6 @@ import Testing
 import Foundation
 @testable import TinyTouchApp
 
-/// A stand-in for the `tinytouch` CLI: a shell script that answers the commands
-/// the store sends, and slows down when a flag file is present.
 private struct FakeCLI {
     let directory: URL
     let cli: CLI
@@ -92,7 +90,6 @@ private struct FakeCLI {
         return log.split(separator: "\n").map { $0.replacingOccurrences(of: "--port \(port) ", with: "") }
     }
 
-    /// The `config` commands received so far, without the port.
     var configCommands: [String] {
         let log = (try? String(contentsOf: directory.appendingPathComponent("commands"), encoding: .utf8)) ?? ""
         return log.split(separator: "\n").map { $0.replacingOccurrences(of: "--port \(port) ", with: "") }
@@ -240,8 +237,6 @@ private func wait(until condition: () -> Bool) async throws {
     #expect(ContinuousClock.now - started < .milliseconds(900))
 }
 
-/// A setup that is left while it re-reads the device must not report into the
-/// setup that was started after it.
 @MainActor
 @Test func aFinishingSetupDoesNotReportIntoTheNextOne() async throws {
     let fake = try FakeCLI()
@@ -264,8 +259,6 @@ private func wait(until condition: () -> Bool) async throws {
     #expect(store.setupPhase == .done)
 }
 
-/// The port list holds every USB serial device, so one that never answered as
-/// tinyTouch is not a tinyTouch that can't be reached.
 @MainActor
 @Test func anUnknownSerialDeviceIsNotAConnectionError() async throws {
     let fake = try FakeCLI()
@@ -306,8 +299,6 @@ private func wait(until condition: () -> Bool) async throws {
     #expect(!store.isApproving)
 }
 
-/// Cancelling the reconnect wait leaves the mode saved on the device, so the
-/// app has to say so.
 @MainActor
 @Test func cancellingTheReconnectWaitSaysTheModeIsSaved() async throws {
     let fake = try FakeCLI()
@@ -339,11 +330,9 @@ private func wait(until condition: () -> Bool) async throws {
     #expect(store.touchPrompt?.title == "Save 3 settings")
     #expect(store.touchPrompt?.step == "Touch 1 of 2")
     #expect(await apply.value)
-    // The lighting mode is saved alone; everything else shares one command and one touch.
     #expect(fake.configCommands == ["config led off", "config led_idle_color purple typing_delay_ms 7"])
     #expect(store.touchPrompt?.phase == .approved)
     #expect(store.lastMessage == "3 settings saved.")
-    // An approved prompt is on its way out and can't be cancelled into an error.
     store.cancelApproval()
     #expect(store.touchPrompt?.phase == .approved)
     try await wait { store.touchPrompt == nil }
@@ -372,7 +361,6 @@ private func wait(until condition: () -> Bool) async throws {
     fake.set("slow-fingers")
     let apply = Task { await store.apply([("typing_delay_ms", "7")]) }
     try await wait { store.touchPrompt?.phase == .waiting }
-    // Queued behind the approval, as when a tab opens while the prompt is up.
     var readDone = false
     Task {
         await store.refreshFingers()
@@ -388,7 +376,6 @@ private func wait(until condition: () -> Bool) async throws {
     }
     #expect(await apply.value)
     #expect(approved)
-    // The read's output is not the approval's: "Approved" never returns to "Finishing…".
     #expect(!wentBack)
 }
 
@@ -399,7 +386,6 @@ private func wait(until condition: () -> Bool) async throws {
     let preferences = AppPreferences()
     defer { preferences.keepFingerNames(for: []) }
     preferences.setFingerName("Right index", for: 1)
-    // Slot 2 was emptied somewhere else: from another Mac, or with the CLI.
     preferences.setFingerName("Left thumb", for: 2)
     let store = DeviceStore(cli: fake.cli)
     store.preferences = preferences
@@ -412,13 +398,9 @@ private func wait(until condition: () -> Bool) async throws {
 
 @Test func theHelperIsReinstalledOnlyWhenItsCLIOrTheBuildChanged() {
     let cli = "/Applications/tinyTouch.app/Contents/Resources/tinytouch/tinytouch"
-    // Installed by this build from this app's CLI: nothing to do.
     #expect(!DeviceStore.helperNeedsReinstall(helperExecutable: cli, cli: cli, recordedBuild: "40", appBuild: "40"))
-    // The app was updated in place: same path, but the helper has the old CLI loaded.
     #expect(DeviceStore.helperNeedsReinstall(helperExecutable: cli, cli: cli, recordedBuild: "34", appBuild: "40"))
-    // Nothing recorded yet, as after updating from 0.2.0.
     #expect(DeviceStore.helperNeedsReinstall(helperExecutable: cli, cli: cli, recordedBuild: nil, appBuild: "40"))
-    // A helper installed by a standalone CLI.
     #expect(DeviceStore.helperNeedsReinstall(
         helperExecutable: "/Users/me/.local/bin/tinytouch", cli: cli, recordedBuild: "40", appBuild: "40"
     ))

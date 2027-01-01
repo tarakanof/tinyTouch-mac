@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// How the app behaves on this Mac, as opposed to settings stored on the device.
 struct AppSettingsView: View {
     @Environment(AppPreferences.self) private var preferences
     @Environment(DeviceStore.self) private var store

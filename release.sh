@@ -1,9 +1,4 @@
 #!/bin/sh
-# Builds a notarized dist/tinyTouch-<version>.dmg and the Sparkle feed dist/appcast.xml,
-# ready to attach to a GitHub release. Release notes come from docs/releases/<version>.md.
-#   NOTARY_PROFILE=tinytouch-notary ./release.sh
-# The profile is a notarytool keychain profile; create it once with
-#   xcrun notarytool store-credentials tinytouch-notary --apple-id <id> --team-id <team>
 set -eu
 
 cd "$(dirname "$0")"
@@ -42,13 +37,11 @@ notarize() {
   fi
 }
 
-# Staple the app itself, so it opens offline once copied out of the disk image.
 ditto -c -k --keepParent "$app" dist/tinyTouch-notarize.zip
 notarize dist/tinyTouch-notarize.zip
 rm dist/tinyTouch-notarize.zip
 xcrun stapler staple "$app"
 
-# A disk image with the app and a link to Applications, to drag one onto the other.
 staging="$(mktemp -d)"
 trap 'rm -rf "$staging"' EXIT
 ditto "$app" "$staging/tinyTouch.app"
@@ -64,7 +57,7 @@ xcrun stapler validate "$dmg"
 spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
 spctl --assess --type execute --verbose=2 "$app"
 (cd dist && shasum -a 256 "$(basename "$dmg")" > "$(basename "$dmg").sha256")
-# Signed after stapling, which changes the disk image.
+# After stapling, which changes the disk image.
 ./make-appcast.sh "$dmg" "$app" "$notes"
 echo "Built $(pwd)/$dmg"
 cat "$dmg.sha256"

@@ -1,7 +1,6 @@
 import OpenDirectory
 import SwiftUI
 
-/// A password field with a button that shows what was typed.
 struct PasswordField: View {
     let title: String
     @Binding var text: String
@@ -35,9 +34,7 @@ struct PasswordField: View {
 }
 
 enum AccountPassword {
-    /// Whether `password` signs in to the current macOS account: nil when the
-    /// account can't be checked here, such as a network account that is offline.
-    /// A wrong guess counts as a failed sign-in attempt, like one at the lock screen.
+    /// nil when the account can't be checked, such as an offline network account.
     nonisolated static func matches(_ password: String) async -> Bool? {
         await Task.detached {
             guard let session = ODSession.default(),
@@ -55,7 +52,6 @@ enum AccountPassword {
     }
 }
 
-/// Changes the password tinyTouch types, for every finger or for one finger.
 struct ChangePasswordSheet: View {
     @Environment(DeviceStore.self) private var store
     @Environment(AppPreferences.self) private var preferences
@@ -65,7 +61,6 @@ struct ChangePasswordSheet: View {
     @State private var finger: Int
     @State private var saving = false
     @State private var confirmingMismatch = false
-    /// The check of the password against the macOS account, while it runs.
     @State private var check: Task<Void, Never>?
 
     /// `finger` 0 means every finger.
@@ -129,7 +124,6 @@ struct ChangePasswordSheet: View {
         } message: {
             Text("tinyTouch would type a password that doesn't unlock this Mac. Save it only if you use tinyTouch for something else.")
         }
-        // Closing the sheet during the check must not save the password afterwards.
         .onDisappear {
             check?.cancel()
             password = ""
@@ -176,7 +170,6 @@ struct ChangePasswordSheet: View {
     }
 }
 
-/// Asked for when Keychain must trust the CLI inside this app before it can read saved credentials.
 struct KeychainPasswordSheet: View {
     @Environment(DeviceStore.self) private var store
     @Environment(\.dismiss) private var dismiss

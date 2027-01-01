@@ -34,7 +34,8 @@ with the new build, and open it again. The background helper restarts on its own
 
 Use the same identity for every build. Keychain grants the background helper access
 by the CLI's signature, so a different identity makes the helper ask for Keychain
-authorization again.
+authorization again. An ad-hoc signed app also loses the menu bar permission when it
+moves, because macOS tracks such apps by path.
 
 ## Making a release
 
@@ -74,6 +75,12 @@ Then:
 Sparkle offers an update when the feed's build number (`CFBundleVersion`, the
 commit count of the built commit) is higher than the installed one, so build
 releases from `main`.
+
+The app is stapled as well as the disk image, so it opens offline once copied out.
+
+To write the feed again without a full release, run
+`./make-appcast.sh <disk image> <app> <release notes .md>`. `DOWNLOAD_URL` overrides the
+disk image's URL, and `SPARKLE_KEY_ACCOUNT` the Keychain account of the signing key.
 
 ### The Sparkle signing key
 
@@ -115,3 +122,5 @@ The app's version is in `VERSION`. The CLI and firmware keep their own versions.
 - `Contents/MacOS/TinyTouchApp` is the app.
 - `Contents/Resources/tinytouch/` is the PyInstaller CLI, signed as `com.tinytouch.cli`.
   The HID helper's launch agent runs it from here.
+- `Contents/Frameworks/Sparkle.framework` updates the app. `Package.swift` adds the
+  rpath that finds it here. Debug builds link it too, so `demo.sh` also copies it.

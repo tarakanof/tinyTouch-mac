@@ -2,8 +2,6 @@ import Foundation
 import IOKit
 import IOKit.serial
 
-/// Calls `onChange` when a serial device appears or disappears, using IOKit
-/// notifications for the same IOSerialBSDClient class the CLI scans.
 @MainActor
 final class PortWatcher {
     private let onChange: @MainActor () -> Void
@@ -38,7 +36,7 @@ final class PortWatcher {
                 context, &iterator
             )
             guard result == KERN_SUCCESS else { continue }
-            // Draining arms the notification; existing devices are read by the initial refresh.
+            // Draining arms the notification.
             PortWatcher.drain(iterator)
             iterators.append(iterator)
         }

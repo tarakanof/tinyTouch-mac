@@ -2,9 +2,6 @@ import Foundation
 import Observation
 import Sparkle
 
-/// Sparkle, checking the appcast attached to the latest GitHub release
-/// (`SUFeedURL` in Info.plist). Updates are verified with the EdDSA key in
-/// `SUPublicEDKey` and must carry the same Developer ID signature as this app.
 @MainActor
 @Observable
 final class Updater {
@@ -13,7 +10,6 @@ final class Updater {
 
     private(set) var canCheckForUpdates = false
 
-    /// Mirrors Sparkle's setting, which its own windows can also change.
     var automaticallyChecksForUpdates = false {
         didSet {
             guard let updater = controller?.updater,
@@ -22,8 +18,6 @@ final class Updater {
         }
     }
 
-    /// Mirrors Sparkle's setting, which the "Automatically download and install
-    /// updates in the future" box in its update window also changes.
     var automaticallyDownloadsUpdates = false {
         didSet {
             guard let updater = controller?.updater,
@@ -34,7 +28,6 @@ final class Updater {
 
     init() {
         #if DEBUG
-        // Demo and debug builds never update themselves.
         controller = nil
         #else
         controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)

@@ -47,7 +47,6 @@ struct ActivityView: View {
     }
 }
 
-/// One touch or device event: what happened, which finger, the steps and when.
 struct ActivityRow: View {
     @Environment(AppPreferences.self) private var preferences
     let entry: ActivityEntry

@@ -61,7 +61,6 @@ struct MenuBarView: View {
         .motion(.snappy, value: store.touchPrompt)
     }
 
-    /// Changes the lighting mode from the menu; like every device change it asks for a touch.
     private var lightSwitch: some View {
         HStack {
             Text("Light")
@@ -210,7 +209,6 @@ struct ConnectionBadge: View {
     @Environment(DeviceStore.self) private var store
     var showsPort = true
     var font = Font.caption
-    /// Shows a spinner in place of the dot while a command runs, in the same space.
     var showsActivity = false
 
     var body: some View {

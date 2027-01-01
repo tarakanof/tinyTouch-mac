@@ -3,7 +3,6 @@ import Observation
 import ServiceManagement
 import UserNotifications
 
-/// Optional rows and shortcuts in the menu bar window.
 enum MenuItem: String, CaseIterable, Identifiable {
     case mode, fingerprints, helper, firmware, port
     case light
@@ -43,7 +42,6 @@ enum MenuItem: String, CaseIterable, Identifiable {
     }
 }
 
-/// App behaviour that belongs to this Mac rather than to the device.
 @MainActor
 @Observable
 final class AppPreferences {
@@ -62,7 +60,6 @@ final class AppPreferences {
         didSet { UserDefaults.standard.set(menuItems.map(\.rawValue), forKey: "menuItems") }
     }
 
-    /// Crosses out the menu bar icon while tinyTouch is disconnected.
     var showsDisconnectedIcon: Bool {
         didSet { UserDefaults.standard.set(showsDisconnectedIcon, forKey: "showsDisconnectedIcon") }
     }
@@ -71,8 +68,6 @@ final class AppPreferences {
         didSet { UserDefaults.standard.set(hasCompletedSetup, forKey: "hasCompletedSetup") }
     }
 
-    /// Names people give finger slots and registered computers. The device stores
-    /// neither, so they live on this Mac.
     private var fingerNames: [String: String] {
         didSet { UserDefaults.standard.set(fingerNames, forKey: "fingerNames") }
     }
@@ -104,10 +99,9 @@ final class AppPreferences {
         hasCompletedSetup = defaults.bool(forKey: "hasCompletedSetup")
         fingerNames = defaults.dictionary(forKey: "fingerNames") as? [String: String] ?? [:]
         computerNames = defaults.dictionary(forKey: "computerNames") as? [String: String] ?? [:]
-        // An installed helper means setup already ran, possibly from the CLI.
         if !hasCompletedSetup, FileManager.default.fileExists(atPath: NSHomeDirectory() + "/Library/LaunchAgents/com.tinytouch.helper.plist") {
             hasCompletedSetup = true
-            // Observers don't run during init, and the helper may be gone next launch.
+            // Observers don't run during init.
             defaults.set(true, forKey: "hasCompletedSetup")
         }
         refresh()
@@ -120,7 +114,6 @@ final class AppPreferences {
         )
     }
 
-    /// A Dock icon appears while the main window is open, or always when the menu bar icon is off.
     func applyActivationPolicy() {
         NSApp.setActivationPolicy(showInMenuBar && !mainWindowOpen ? .accessory : .regular)
     }
@@ -141,12 +134,10 @@ final class AppPreferences {
         fingerNames[String(finger)] != nil
     }
 
-    /// An empty or nil name goes back to "Finger N".
     func setFingerName(_ name: String?, for finger: Int) {
         fingerNames[String(finger)] = Self.cleaned(name)
     }
 
-    /// Forgets the name of every slot that isn't in `fingers`.
     func keepFingerNames(for fingers: [Int]) {
         let kept = fingerNames.filter { fingers.contains(Int($0.key) ?? 0) }
         if kept.count != fingerNames.count { fingerNames = kept }
@@ -197,7 +188,6 @@ final class AppPreferences {
         notificationsEnabled = granted
     }
 
-    /// Picks up a change made in System Settings › Notifications while the app was in the background.
     func refreshNotificationStatus() async {
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         let wasDenied = notificationsDenied
@@ -231,7 +221,6 @@ final class AppPreferences {
         commandLineToolPath == CLI.bundled.path
     }
 
-    /// Points ~/.local/bin/tinytouch at the CLI inside this app.
     func installCommandLineTool() throws {
         defer { refresh() }
         let fm = FileManager.default

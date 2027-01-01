@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// How tinyTouch signs in: the mode, then password entry or smart card settings.
 struct SignInSettingsView: View {
     @Environment(DeviceStore.self) private var store
     @State private var draft = SettingsDraft(keys: [

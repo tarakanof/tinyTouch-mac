@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Chooses what the menu bar item shows.
 struct MenuSettingsView: View {
     @Environment(AppPreferences.self) private var preferences
 

@@ -16,22 +16,15 @@ enum Connection: Equatable {
     case failed(String)
 }
 
-/// Shown while a command waits for the person: a finger on the sensor, or a reconnect.
 struct TouchPrompt: Equatable {
     enum Kind: Equatable {
-        /// Waiting for a finger. Over as soon as the CLI prints anything else,
-        /// because it prints nothing when the touch is accepted.
         case touch
-        /// Waiting for tinyTouch to be unplugged and plugged back in, which
-        /// `tinytouch mode` does until it exits. Stays up until the command ends.
         case reconnect
     }
 
     enum Phase: Equatable {
         case waiting
-        /// The touch is over, accepted or not, and the command is still running.
         case finishing
-        /// The command succeeded; shown briefly before the prompt goes away.
         case approved
     }
 
@@ -40,9 +33,6 @@ struct TouchPrompt: Equatable {
     var step: String?
     var kind = Kind.touch
     var phase = Phase.waiting
-    /// The device command that put this prompt up, and the only one that may change
-    /// or end it. Commands run one after another, so a read queued behind an
-    /// approval produces output while that approval's prompt is still showing.
     var owner: UUID?
 
     var symbol: String {
@@ -52,7 +42,6 @@ struct TouchPrompt: Equatable {
         }
     }
 
-    /// The prompt to show once the CLI has printed `line`.
     static func after(_ line: String, current: TouchPrompt?, approval: String?, step: String?) -> TouchPrompt? {
         if line.hasPrefix("Touch the device with a registered finger") {
             return TouchPrompt(
@@ -80,14 +69,11 @@ struct TouchPrompt: Equatable {
         return nil
     }
 
-    /// `tinytouch mode` prints this once the device has stored the new mode,
-    /// just before it starts waiting for the reconnect.
     static func isModeSaved(_ line: String) -> Bool {
         line.hasSuffix(" mode was selected.")
     }
 }
 
-/// Progress of `tinytouch setup`, driven by the CLI's app-mode events.
 enum SetupPhase: Equatable {
     case idle
     case running(String)
@@ -110,10 +96,8 @@ struct EnrollmentProgress: Equatable {
     var completedScans = 0
 
     static let viewNames = ["left edge", "right edge", "top", "center"]
-    /// Each of the four views is scanned twice.
     static let totalScans = viewNames.count * 2
 
-    /// Follows one line of `tinytouch enroll` output, e.g. "Finger 2: View 1 of 4."
     mutating func follow(_ line: String) {
         let view: Int = switch phase {
         case .touch(let view, _), .lift(let view): view
@@ -135,8 +119,6 @@ struct EnrollmentProgress: Equatable {
         }
     }
 
-    /// The device reports nothing after the last scan, so the CLI exiting cleanly
-    /// is what completes it.
     mutating func finish() {
         completedScans = Self.totalScans
         phase = .done
@@ -156,7 +138,6 @@ final class DeviceStore {
     private(set) var config: [String: String] = [:]
     private(set) var catalog: [String: SettingSpec] = [:]
     private(set) var fingers = FingerInventory.empty
-    /// nil until the list has been read; a failed read keeps the last good list.
     private(set) var hosts: HostList?
     private(set) var hostsReadFailed = false
     private(set) var events: [DeviceEvent] = []
@@ -175,20 +156,14 @@ final class DeviceStore {
     var lastMessage: String?
     var settingsTab: SettingsTab = .overview
     var preferences: AppPreferences?
-    /// Set when someone asks to run setup again from the main window.
     var setupRequest: DeviceMode??
 
-    // Each of these is the CLI run itself, so cancelling one interrupts only that
-    // command and never the refreshes that follow it.
     private var enrollmentRun: Task<ProcessOutput, Error>?
     private var approvalTask: Task<ProcessOutput, Error>?
-    /// The setup that owns `setupPhase`, from its start until it has published
-    /// its result. Leaving setup clears it, which disowns a run still finishing.
     private var setupRun: Task<ProcessOutput, Error>?
     private var fullRefresh: Task<Void, Never>?
     private var portWatcher: PortWatcher?
     private var portChangeTask: Task<Void, Never>?
-    /// A device appeared while a command was running; look for it once that ends.
     private var portChangePending = false
     private var hasConnected = false
     private var helperMigrationAttempted = false
@@ -199,10 +174,8 @@ final class DeviceStore {
     #endif
 
     var isBusy: Bool { busyCount > 0 }
-    /// True while a command that needs a touch is running.
     var isApproving: Bool { approvalTask != nil }
 
-    /// True when the device and this Mac are ready for touch sign-in.
     var isConfigured: Bool {
         guard let status, status.fingerprints > 0 else { return false }
         switch status.mode {
@@ -224,7 +197,6 @@ final class DeviceStore {
         }
     }
 
-    /// Stores the preferred port and the build that last installed the helper.
     private let defaults: UserDefaults
 
     init(cli: CLI? = CLI.locate(), defaults: UserDefaults = .standard) {
@@ -263,8 +235,6 @@ final class DeviceStore {
         if cli != nil { await refreshAll() }
     }
 
-    /// Re-reads `ports --json` shortly after IOKit reports a serial device change.
-    /// The delay lets a reconnecting device finish enumerating.
     private func portsChanged() {
         portChangeTask?.cancel()
         portChangeTask = Task {
@@ -299,7 +269,6 @@ final class DeviceStore {
         }
     }
 
-    /// Switches to another connected tinyTouch.
     func selectPort(_ selected: String) async {
         await fullRefresh?.value
         preferredPort = selected
@@ -314,8 +283,7 @@ final class DeviceStore {
 
     // MARK: - Reading state
 
-    /// Only return a cancellation handle for reads owned by the visible tab.
-    /// Status, fingerprints, discovery and helper health are shared across the whole app.
+    /// Returns a handle only for reads the visible tab owns; shared reads must not be cancelled.
     func refreshOnFocus(_ tab: SettingsTab) -> Task<Void, Never>? {
         guard port != nil else {
             Task { await refreshAll() }
@@ -359,8 +327,6 @@ final class DeviceStore {
         if catalog.isEmpty { await loadCatalog() }
         await refreshHelper()
         await migrateHelperIfNeeded()
-        // Each device command pauses the HID helper, so read only what the
-        // menu and General need; other tabs load their own data.
         guard await resolvePort(scanned: scanned) else { return }
         await refreshFingers()
         await refreshLayout()
@@ -386,8 +352,6 @@ final class DeviceStore {
             status = nil
             return false
         }
-        // The port list holds every USB serial device. Only one that has answered
-        // as tinyTouch before, or that the person picked, is known to be one.
         let known = port ?? preferredPort
         var candidates = ports
         if let known, let index = candidates.firstIndex(of: known) {
@@ -404,8 +368,6 @@ final class DeviceStore {
                 if candidate == known { failure = error }
             }
         }
-        // tinyTouch is plugged in but didn't answer, so say why rather than
-        // asking for a cable that is already connected.
         connection = failure.map { .failed($0.localizedDescription) } ?? .disconnected
         status = nil
         return false
@@ -418,14 +380,12 @@ final class DeviceStore {
         return DeviceStatus(raw: raw)
     }
 
-    /// `quiet` is for refreshes nobody asked for, which must not raise an alert.
     func refreshStatus(quiet: Bool = false) async {
         if quiet, let fullRefresh {
             await fullRefresh.value
             return
         }
         guard let port else {
-            // The device may have reconnected while a command held the port.
             await refreshAll()
             return
         }
@@ -462,9 +422,7 @@ final class DeviceStore {
         guard let result = await read("fingers") else { return }
         let lines = result.lines
         fingers = FingerInventory.parse(lines)
-        // Names follow the inventory: a slot emptied here, from another Mac or with
-        // the CLI must not hand its name to the next finger enrolled in it. The
-        // CLI ends every full inventory with the "Space for" line.
+        // Only a complete inventory ends with this line.
         if lines.contains(where: { $0.hasPrefix("Space for ") }) {
             preferences?.keepFingerNames(for: fingers.fingers.filter(\.isOccupied).map(\.number))
         }
@@ -515,9 +473,6 @@ final class DeviceStore {
 
     // MARK: - Writing settings
 
-    /// The `tinytouch config` commands that save `changes`, one fingerprint approval
-    /// each. The CLI writes several settings in one session; only the lighting mode
-    /// has its own device checks and is saved alone.
     nonisolated static func writes(for changes: [(name: String, value: String)]) -> [[String]] {
         let alone = changes.filter { $0.name == "led" }
         let together = changes.filter { $0.name != "led" }
@@ -545,8 +500,6 @@ final class DeviceStore {
         return true
     }
 
-    /// `tinytouch mode` saves the mode, then waits for tinyTouch to be reconnected
-    /// before it installs or removes what the mode needs on this Mac.
     func setMode(_ mode: DeviceMode) async {
         var saved = false
         let result = await device(["mode", mode.rawValue], approval: "Switch to \(mode.title)") { line in
@@ -555,13 +508,10 @@ final class DeviceStore {
         if result != nil {
             lastMessage = "Switched to \(mode.title)."
         } else if saved, lastError == nil {
-            // Cancelled during the reconnect wait: the device switches at its next
-            // reconnect, but the CLI never got to finish on this Mac.
             lastMessage = mode == .hid
                 ? "\(mode.title) is saved. Reconnect tinyTouch, then choose Repair if the background helper isn't running."
                 : "\(mode.title) is saved. Reconnect tinyTouch to apply it."
         }
-        // Also after a failure: the mode may be saved and only the reconnect missing.
         await refreshStatus()
     }
 
@@ -628,7 +578,6 @@ final class DeviceStore {
         await refreshFingers()
     }
 
-    /// The finger behind the newest match in the device log, once the log has been read.
     var lastMatchedFinger: Int? {
         events.first { $0.name == "finger_matched" }?.finger
     }
@@ -642,11 +591,6 @@ final class DeviceStore {
         await refreshStatus()
     }
 
-    /// Moves a helper installed by a standalone CLI onto the CLI inside this app, and
-    /// reinstalls it once after the app was updated in place: the running helper keeps
-    /// the replaced CLI until it restarts, and a new CLI may install the service
-    /// differently. Runs once per launch and only succeeds without prompting when
-    /// Keychain already trusts the bundled CLI's signature.
     private func migrateHelperIfNeeded() async {
         guard !helperMigrationAttempted, let cli, cli.isBundled, helperInstalled, let helperExecutable,
               Self.helperNeedsReinstall(
@@ -654,32 +598,25 @@ final class DeviceStore {
                   recordedBuild: defaults.string(forKey: Self.helperBuildKey), appBuild: Self.appBuild
               ) else { return }
         helperMigrationAttempted = true
-        // Any other failure leaves the old helper running; Repair reports the reason.
         if (try? await installHelper(["--app", "_upgrade-helper"], keychainPassword: nil)) == false {
             needsKeychainPassword = true
         }
         await refreshHelper()
     }
 
-    /// Set when Keychain must be unlocked to let this app's CLI read saved credentials.
     var needsKeychainPassword = false
 
-    /// The app build whose CLI last installed the helper.
     static let helperBuildKey = "helperBuild"
     static var appBuild: String {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
     }
 
-    /// The helper needs reinstalling when it runs another CLI, or when this build
-    /// hasn't installed it yet: after an update it still has the old CLI loaded.
     nonisolated static func helperNeedsReinstall(
         helperExecutable: String, cli: String, recordedBuild: String?, appBuild: String
     ) -> Bool {
         recordedBuild != appBuild || !isSameFile(helperExecutable, cli)
     }
 
-    /// Reinstalls the helper. Keychain asks for the login password only when the
-    /// saved credentials don't trust this CLI yet.
     func repairHelper(keychainPassword: String? = nil) async {
         await perform {
             var arguments = ["--app", "repair"]
@@ -690,8 +627,6 @@ final class DeviceStore {
         await refreshHelper()
     }
 
-    /// Runs a helper install command in app mode. Returns false when it stopped
-    /// only because Keychain wants the login password and none was given.
     private func installHelper(_ arguments: [String], keychainPassword: String?) async throws -> Bool {
         guard let cli else { throw CLIError(message: "tinytouch CLI not found.", status: 1) }
         var askedForPassword = false
@@ -699,7 +634,6 @@ final class DeviceStore {
             _ = try await cli.run(arguments, input: keychainPassword.map { $0 + "\n" }) { line in
                 if line.contains(#""event": "keychain_password""#) { askedForPassword = true }
             }
-            // The helper now runs this build's CLI.
             defaults.set(Self.appBuild, forKey: Self.helperBuildKey)
             return true
         } catch {
@@ -710,7 +644,6 @@ final class DeviceStore {
 
     // MARK: - Setup and password
 
-    /// Runs `tinytouch setup` without enrollment; the app enrolls fingers itself.
     func runSetup(mode: DeviceMode, password: String?) async -> Bool {
         guard let cli, let port else {
             setupPhase = .failed("tinyTouch isn't connected. Connect it with a USB data cable, then try again.")
@@ -729,7 +662,6 @@ final class DeviceStore {
         await perform(quiet: true) {
             do {
                 _ = try await run.value
-                // Setup installed the helper from this build's CLI.
                 defaults.set(Self.appBuild, forKey: Self.helperBuildKey)
             } catch is CancellationError {
                 outcome = .idle
@@ -739,19 +671,14 @@ final class DeviceStore {
         }
         touchPrompt = nil
         if setupRun == run, outcome != .done { setupPhase = outcome }
-        // Setup is done only once the device has been read again: the page after
-        // it depends on the enrolled fingers.
         await fullRefresh?.value
         await refreshAll()
-        // Setup was left, or started again, while this run was finishing.
         guard setupRun == run else { return false }
         setupRun = nil
         if outcome == .done { setupPhase = .done }
         return outcome == .done
     }
 
-    /// Leaves setup: stops the CLI if it is still running, and keeps a run that
-    /// is finishing from reporting into whatever comes next.
     func resetSetup() {
         setupRun?.cancel()
         setupRun = nil
@@ -766,7 +693,6 @@ final class DeviceStore {
             touchPrompt = TouchPrompt.after(line, current: touchPrompt, approval: "Approve setup", step: nil)
             return
         }
-        // A milestone means the touch that allowed it has already happened.
         touchPrompt = nil
         switch name {
         case "reconnect_needed": setupPhase = .reconnect
@@ -778,7 +704,6 @@ final class DeviceStore {
         }
     }
 
-    /// Saves a new typed password. The app confirms it before calling this.
     func changePassword(_ password: String, finger: Int?) async -> Bool {
         var arguments = ["password"]
         if let finger { arguments += ["--finger", String(finger)] }
@@ -818,12 +743,10 @@ final class DeviceStore {
         onLine: @escaping @MainActor (String) -> Void = { _ in }
     ) async -> ProcessOutput? {
         guard let cli, let port else { return nil }
-        // One approval at a time: the sheet could not cancel a second one queued behind it.
         guard approval == nil || approvalTask == nil else { return nil }
         let command = UUID()
         if approval != nil, touchPrompt?.phase == .approved {
-            // The next touch of the same Apply: its prompt replaces the confirmation
-            // of the last one, without a gap between them.
+            // Keeps the prompt up between two touches of one Apply.
             approvedPromptTask?.cancel()
             touchPrompt?.owner = command
         }
@@ -849,8 +772,6 @@ final class DeviceStore {
         return result
     }
 
-    /// Moves the prompt of the device command `command` on by one line of its output.
-    /// A prompt another command put up is left alone.
     private func followPrompt(_ line: String, command: UUID, approval: String?, step: String?) {
         let mine = touchPrompt?.owner == command ? touchPrompt : nil
         if var next = TouchPrompt.after(line, current: mine, approval: approval, step: step) {
@@ -860,14 +781,11 @@ final class DeviceStore {
             if mine.kind != .touch {
                 touchPrompt = nil
             } else if mine.phase == .waiting {
-                // Only the exit status says whether the touch was accepted, so the
-                // prompt stays until then instead of vanishing here.
                 touchPrompt?.phase = .finishing
             }
         }
     }
 
-    /// Ends a touch prompt on a visible confirmation instead of having it vanish.
     private func showApproved() {
         touchPrompt?.phase = .approved
         approvedPromptTask?.cancel()
@@ -877,7 +795,6 @@ final class DeviceStore {
         }
     }
 
-    /// Cancels the command that is waiting for fingerprint approval or a reconnect.
     func cancelApproval() {
         guard touchPrompt?.phase != .approved else { return }
         approvalTask?.cancel()
@@ -931,10 +848,6 @@ final class DeviceStore {
 }
 
 #if DEBUG
-/// Sample state for looking at the interface without a device: `--demo [scene]`,
-/// where scene is `disconnected`, `prompt`, `approved`, `enroll`, `piv`, `setup`
-/// or `unsaved` (Lighting opens with an edit waiting to be applied).
-/// Nothing here runs the CLI, so it is safe next to an installed tinyTouch.
 extension DeviceStore {
     private func loadDemo(_ scene: String) {
         isDemo = true
